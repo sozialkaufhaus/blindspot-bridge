@@ -1,0 +1,9 @@
+# Cache- & temporäre Dateien nicht ins Repo pushen
+primate_mt_cache/
+nuclear_cache/
+bridge_cache/
+__pycache__/
+*.pyc
+human_mt_grch38.txt
+chimp_mt.txt
+fibonacci_4state_torus.obj

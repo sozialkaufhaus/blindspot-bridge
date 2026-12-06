@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biologischer Schaltplan-Simulator: HOXA-Enhancer &amp; Promoter</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #233047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --ok: #10b981;
+      --accent: #38bdf8;
+      --warn: #f59e0b;
+      --bad: #f43f5e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 16px 24px;
+      background: #0e1420;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.2rem; }
+    .sub { font-size: 0.84rem; color: var(--muted); }
+    main {
+      padding: 20px 24px 36px;
+      max-width: 1380px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 18px;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .full { grid-column: 1 / -1; }
+    .factor-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: #0e1420;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    .factor-name { font-weight: 600; font-size: 0.9rem; }
+    .factor-motif { font-family: ui-monospace, monospace; font-size: 0.78rem; color: var(--accent); }
+    button {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    button:hover { background: #283548; }
+    button.on { background: rgba(16, 185, 129, 0.22); border-color: var(--ok); color: #6ee7b7; }
+    button.off { background: rgba(244, 63, 94, 0.16); border-color: var(--bad); color: #fda4af; }
+
+    .dna-block {
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .dna-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .bases-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .base {
+      width: 24px;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 5px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+    .base:hover { border-color: #ffffff; }
+    .b-A { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .b-C { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .b-G { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .b-T { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+    .base.mutated { outline: 2px solid #f43f5e; background: rgba(244, 63, 94, 0.45); color: #ffffff; }
+    .base.spacer { opacity: 0.55; }
+
+    .output-box {
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0e1420;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .meter-bar {
+      height: 14px;
+      flex: 1;
+      background: #0b0f17;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.25s, background 0.25s;
+    }
+    canvas {
+      width: 100%;
+      height: 240px;
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Biologischer Schaltplan-Simulator: Menschlicher HOXA-Schalter</h1>
+      <div class="sub">Echte 450-Mio.-Jahre-Sequenzen aus Ensembl (Enhancer <code>ENSR7_C4NNS</code> + Promoter <code>ENSR7_9DRBT</code>)</div>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <button id="btnReset">Original-DNA wiederherstellen</button>
+      <a href="/index.html" style="color:#7dd3fc; font-size:0.85rem;">← Zum 4D-Kompass</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2><span>1. Steuerproteine (Eingänge)</span></h2>
+      <div id="factorsList"></div>
+
+      <div class="dna-block" style="margin-top: 12px;">
+        <div class="dna-label">
+          <span>Abstandshalter (Mensch = 26 bp | Zebrafisch = 25 bp)</span>
+          <strong id="spacerVal">26 bp</strong>
+        </div>
+        <input id="spacerRange" type="range" min="18" max="34" value="26" style="width:100%; accent-color:#38bdf8;" />
+        <div class="sub" style="margin-top:6px;">
+          DNA dreht sich alle <strong>10,5 bp</strong> einmal um sich selbst. Bei 25–26 bp stehen Schloss 1 und Schloss 2 passend zueinander.
+        </div>
+      </div>
+
+      <h2 style="margin-top: 14px;"><span>Gen-Ausgang (HOXA3 / HOXA11)</span><strong id="outPct">100 %</strong></h2>
+      <div class="output-box">
+        <div class="meter-bar"><div class="meter-fill" id="meterFill"></div></div>
+        <strong id="outLabel" style="min-width: 120px; text-align:right;">AKTIV (EIN)</strong>
+      </div>
+      <div class="sub" id="outReason" style="margin-top: 8px;"></div>
+    </section>
+
+    <section class="card">
+      <h2><span>2. DNA-Looping-Schaltbild (Live)</span></h2>
+      <canvas id="loopCanvas" width="760" height="240"></canvas>
+      <div class="sub" style="margin-top: 10px;">
+        Klicke unten auf beliebige Buchstaben der DNA, um eine <strong>Punktmutation (A→C→G→T)</strong> einzufügen und zu sehen, ob der Schalter hält oder bricht.
+      </div>
+    </section>
+
+    <section class="card full">
+      <h2><span>3. Echte 450-Mio.-Jahre-Sequenzen (Klicken zum Mutieren)</span></h2>
+
+      <div class="dna-block">
+        <div class="dna-label">
+          <span>Enhancer <code>ENSR7_C4NNS</code> — Schloss 1 (<code>19 bp</code>, chr7:27133833..27133851) | Motive: <code>TGACAG</code> (MEIS1) &amp; <code>CTTTGTT</code> (SOX/TCF)</span>
+          <span id="lock1Status"></span>
+        </div>
+        <div class="bases-wrap" id="seqLock1"></div>
+      </div>
+
+      <div class="dna-block">
+        <div class="dna-label">
+          <span>Enhancer <code>ENSR7_C4NNS</code> — Schloss 2 (<code>23 bp</code>, chr7:27133878..27133900) | Motiv: <code>TTATTTG</code> (HOX / Homeodomain)</span>
+          <span id="lock2Status"></span>
+        </div>
+        <div class="bases-wrap" id="seqLock2"></div>
+      </div>
+
+      <div class="dna-block">
+        <div class="dna-label">
+          <span>Promoter <code>ENSR7_9DRBT</code> — Start-Anker (<code>22 bp</code>, chr7:27184342..27184363) | Motiv: <code>TATAAAA</code> (TATA-Box / TBP)</span>
+          <span id="promStatus"></span>
+        </div>
+        <div class="bases-wrap" id="seqProm"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ORIG = {
+      lock1: "CATTGACAGTCTTTGTTAA",
+      lock2: "GACATTTTCATATTTGTTAGACG",
+      prom:  "GCTTATAAAACAGCATATAAAA"
+    };
+
+    const CYCLE = { A: "C", C: "G", G: "T", T: "A" };
+
+    let seqs = {
+      lock1: ORIG.lock1.split(""),
+      lock2: ORIG.lock2.split(""),
+      prom:  ORIG.prom.split("")
+    };
+
+    const factors = [
+      { id: "meis", name: "MEIS1 / PREP1", desc: "Bindet an TGACAG (Schloss 1)", on: true },
+      { id: "sox",  name: "SOX / TCF",     desc: "Bindet an CTTTGTT (Schloss 1)", on: true },
+      { id: "hox",  name: "HOX-Kofaktor",  desc: "Bindet an TTATTTG (Schloss 2)", on: true },
+      { id: "tbp",  name: "TBP / RNA-Pol II", desc: "Bindet an TATAAAA (Promoter)", on: true }
+    ];
+
+    let spacerLen = 26;
+
+    function renderFactors() {
+      const wrap = document.getElementById("factorsList");
+      wrap.innerHTML = factors.map(f => `
+        <div class="factor-row">
+          <div>
+            <div class="factor-name">${f.name}</div>
+            <div class="factor-motif">${f.desc}</div>
+          </div>
+          <button class="${f.on ? "on" : "off"}" data-id="${f.id}">${f.on ? "VORHANDEN (AN)" : "FEHLT (AUS)"}</button>
+        </div>
+      `).join("");
+      wrap.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const item = factors.find(x => x.id === btn.dataset.id);
+          item.on = !item.on;
+          evaluateAndRender();
+        });
+      });
+    }
+
+    function renderBaseRow(key, elId) {
+      const container = document.getElementById(elId);
+      const origStr = ORIG[key];
+      container.innerHTML = seqs[key].map((b, i) => {
+        const mut = b !== origStr[i] ? "mutated" : "";
+        return `<span class="base b-${b} ${mut}" data-key="${key}" data-idx="${i}" title="Pos ${i+1}: Klick zum Mutieren">${b}</span>`;
+      }).join("");
+      container.querySelectorAll(".base").forEach(el => {
+        el.addEventListener("click", () => {
+          const k = el.dataset.key;
+          const i = Number(el.dataset.idx);
+          seqs[k][i] = CYCLE[seqs[k][i]];
+          evaluateAndRender();
+        });
+      });
+    }
+
+    function evaluateCircuit() {
+      const s1 = seqs.lock1.join("");
+      const s2 = seqs.lock2.join("");
+      const sp = seqs.prom.join("");
+
+      const meisMotif = s1.includes("TGACAG");
+      const soxMotif  = s1.includes("CTTTGTT");
+      const hoxMotif  = s2.includes("TTATTTG");
+      const tataMotif = sp.includes("TATAAAA") || sp.includes("TTATAAA");
+
+      const meisActive = factors[0].on && meisMotif;
+      const soxActive  = factors[1].on && soxMotif;
+      const hoxActive  = factors[2].on && hoxMotif;
+      const tbpActive  = factors[3].on && tataMotif;
+
+      const lock1Ok = meisActive && soxActive;
+      const lock2Ok = hoxActive;
+      const promOk  = tbpActive;
+      const spacingOk = spacerLen >= 24 && spacerLen <= 27;
+
+      let activity = 0;
+      let label = "AUS (0 %)";
+      let color = "#f43f5e";
+      let reason = "";
+
+      if (!promOk) {
+        activity = 0;
+        label = "AUS (0 %)";
+        color = "#f43f5e";
+        reason = !tataMotif
+          ? "Promoter-TATA-Box (TATAAAA) durch Mutation zerstört – RNA-Polymerase findet Start nicht."
+          : "TBP / RNA-Polymerase II fehlt am Promoter.";
+      } else if (lock1Ok && lock2Ok && spacingOk) {
+        activity = 100;
+        label = "VOLL AKTIV";
+        color = "#10b981";
+        reason = "Alle Schlösser besetzt + Abstand im gültigen 3D-Fenster (24–27 bp): Enhancer biegt sich zum Promoter und schaltet HOXA voll ein.";
+      } else if ((lock1Ok || lock2Ok) && spacingOk) {
+        activity = 45;
+        label = "TEIL-AKTIV";
+        color = "#f59e0b";
+        reason = "Promoter aktiv, aber nur ein Enhancer-Schloss besetzt – abgeschwächte Genaktivität.";
+      } else {
+        activity = 15;
+        label = "BASIS-LEVEL";
+        color = "#38bdf8";
+        reason = !spacingOk
+          ? `Abstandshalter (${spacerLen} bp) verdreht Schloss 1 und Schloss 2 gegeneinander – Enhancer-Zange greift nicht.`
+          : "Promoter bereit, aber Enhancer ENSR7_C4NNS ist blockiert.";
+      }
+
+      return {
+        meisMotif, soxMotif, hoxMotif, tataMotif,
+        lock1Ok, lock2Ok, promOk, spacingOk,
+        activity, label, color, reason
+      };
+    }
+
+    function drawLoop(res) {
+      const canvas = document.getElementById("loopCanvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // DNA-Strang & Schleife
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#334155";
+      ctx.beginPath();
+      ctx.moveTo(40, 185);
+      ctx.lineTo(150, 185);
+      ctx.bezierCurveTo(170, 50, 520, 50, 540, 185);
+      ctx.lineTo(720, 185);
+      ctx.stroke();
+
+      // Enhancer-Knoten oben auf der Schleife
+      const drawNode = (x, y, title, ok) => {
+        ctx.beginPath();
+        ctx.arc(x, y, 22, 0, Math.PI * 2);
+        ctx.fillStyle = ok ? "rgba(16, 185, 129, 0.25)" : "rgba(244, 63, 94, 0.2)";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = ok ? "#10b981" : "#f43f5e";
+        ctx.stroke();
+        ctx.fillStyle = "#e6edf7";
+        ctx.font = "bold 12px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText(title, x, y + 4);
+      };
+
+      drawNode(265, 92, "Schloss 1", res.lock1Ok);
+      drawNode(425, 92, "Schloss 2", res.lock2Ok);
+      drawNode(540, 185, "Promoter", res.promOk);
+
+      // Abstandshalter-Brücke
+      ctx.strokeStyle = res.spacingOk ? "#38bdf8" : "#f43f5e";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(289, 92);
+      ctx.lineTo(401, 92);
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${spacerLen} bp`, 345, 78);
+
+      // Enhancer -> Promoter Signalstrahl
+      if (res.activity >= 45) {
+        ctx.strokeStyle = res.color;
+        ctx.lineWidth = res.activity === 100 ? 3.5 : 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(445, 102);
+        ctx.lineTo(525, 170);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Gen-Ausgangspfeil rechts
+      ctx.fillStyle = res.color;
+      ctx.font = "bold 14px system-ui";
+      ctx.textAlign = "left";
+      ctx.fillText(`HOXA → ${res.label} (${res.activity}%)`, 575, 165);
+    }
+
+    function evaluateAndRender() {
+      renderFactors();
+      renderBaseRow("lock1", "seqLock1");
+      renderBaseRow("lock2", "seqLock2");
+      renderBaseRow("prom", "seqProm");
+
+      const res = evaluateCircuit();
+      document.getElementById("lock1Status").innerHTML =
+        `<span style="color:${res.lock1Ok ? '#6ee7b7' : '#fda4af'}">${res.lock1Ok ? "OK (MEIS1 + SOX)" : "BLOCKIERT"}</span>`;
+      document.getElementById("lock2Status").innerHTML =
+        `<span style="color:${res.lock2Ok ? '#6ee7b7' : '#fda4af'}">${res.lock2Ok ? "OK (HOX)" : "BLOCKIERT"}</span>`;
+      document.getElementById("promStatus").innerHTML =
+        `<span style="color:${res.promOk ? '#6ee7b7' : '#fda4af'}">${res.promOk ? "OK (TATA-Box)" : "BLOCKIERT"}</span>`;
+
+      document.getElementById("spacerVal").textContent = `${spacerLen} bp`;
+      document.getElementById("outPct").textContent = `${res.activity} %`;
+      document.getElementById("outLabel").textContent = res.label;
+      document.getElementById("outLabel").style.color = res.color;
+      const fill = document.getElementById("meterFill");
+      fill.style.width = `${res.activity}%`;
+      fill.style.background = res.color;
+      document.getElementById("outReason").textContent = res.reason;
+
+      drawLoop(res);
+    }
+
+    document.getElementById("spacerRange").addEventListener("input", e => {
+      spacerLen = Number(e.target.value);
+      evaluateAndRender();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      seqs = {
+        lock1: ORIG.lock1.split(""),
+        lock2: ORIG.lock2.split(""),
+        prom:  ORIG.prom.split("")
+      };
+      spacerLen = 26;
+      document.getElementById("spacerRange").value = 26;
+      factors.forEach(f => f.on = true);
+      evaluateAndRender();
+    });
+
+    evaluateAndRender();
+  </script>
+</body>
+</html>

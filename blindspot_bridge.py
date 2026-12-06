@@ -1,0 +1,206 @@
+"""Blindspot-Bridge: Die fehlende Schnittstelle zwischen Evolution, Ensembl, ENCODE & Motiv-Scan.
+
+Nimmt ein beliebiges menschliches Gen-Symbol (z. B. MEIS2, PAX6, FOXP2, DACH1) und:
+1. Löst automatisch die Orthologen in Maus, Huhn & Zebrafisch über die Ensembl-Homology-API auf.
+2. Findet per 2-Bit-k-mer-Scanner alle 100 % über ~450 Mio. Jahre konservierten komplexen Inseln.
+3. Kreuzt jede Insel automatisch gegen:
+   - Ensembl Exons & Ensembl Regulatory
+   - UCSC phyloP100way & ENCODE cCREs
+   - Entwicklungs-Motive (MEIS/DLX/HOX/SOX/TATA) & Palindrome
+4. Gibt die priorisierten 'Blind Spots' (Exon=0, EnsemblReg=0, ENCODE=0, hohes phyloP) aus.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+import urllib.request
+
+from deep_600m_meis2 import find_palindromes
+from multi_gene_blindspot_scan import ucsc_check
+from pax6_discovery_scan import is_low_complexity
+from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from uncharted_meis2_scan import fetch_features_chunked, fetch_region_chunked
+
+
+def ucsc_check_safe(chrom: str, s: int, e: int) -> tuple[float, float, int]:
+    """Fragt UCSC phyloP100way + ENCODE cCREs mit Retry-Schutz ab."""
+    for attempt in range(3):
+        try:
+            return ucsc_check(chrom, s, e)
+        except Exception:
+            if attempt < 2:
+                time.sleep(1.5)
+    return 0.0, 0.0, -1
+
+CACHE_DIR = "bridge_cache"
+
+MOTIFS = {
+    "MEIS (TGACAG)": ("TGACAG", "CTGTCA"),
+    "DLX/HOX (ATTAAT/TAATTA)": ("ATTAAT", "TAATTA"),
+    "HOX-Kern (ATTA/TAAT)": ("ATTA", "TAAT"),
+    "SOX/TCF (CTTTGTT)": ("CTTTGTT", "AACAAAG"),
+    "TATA-Box (TATAAAA)": ("TATAAAA", "TTTTATA"),
+}
+
+
+def get_json(url: str) -> dict | list:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def lookup_gene(species: str, symbol: str) -> dict:
+    return get_json(f"https://rest.ensembl.org/lookup/symbol/{species}/{symbol}?content-type=application/json")
+
+
+def lookup_id(ensembl_id: str) -> dict:
+    return get_json(f"https://rest.ensembl.org/lookup/id/{ensembl_id}?content-type=application/json")
+
+
+def resolve_orthologs(human_symbol: str) -> dict[str, dict]:
+    """Findet automatisch die Koordinaten in Mensch, Maus, Huhn und Zebrafisch."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    cache_path = os.path.join(CACHE_DIR, f"{human_symbol}_orthologs.json")
+    if os.path.exists(cache_path):
+        with open(cache_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    human_info = lookup_gene("homo_sapiens", human_symbol)
+    hom_url = (
+        f"https://rest.ensembl.org/homology/symbol/human/{human_symbol}"
+        "?target_species=mus_musculus;target_species=gallus_gallus;target_species=danio_rerio"
+        ";type=orthologues;content-type=application/json"
+    )
+    hom_data = get_json(hom_url)
+
+    targets: dict[str, dict] = {
+        "homo_sapiens": {
+            "id": human_info["id"],
+            "chrom": str(human_info["seq_region_name"]),
+            "start": int(human_info["start"]),
+            "end": int(human_info["end"]),
+            "strand": int(human_info["strand"]),
+        }
+    }
+
+    homologies = hom_data.get("data", [{}])[0].get("homologies", [])
+    for h in homologies:
+        t = h.get("target", {})
+        sp = t.get("species")
+        if sp in ("mus_musculus", "gallus_gallus", "danio_rerio") and sp not in targets:
+            info = lookup_id(t["id"])
+            targets[sp] = {
+                "id": t["id"],
+                "chrom": str(info["seq_region_name"]),
+                "start": int(info["start"]),
+                "end": int(info["end"]),
+                "strand": int(info["strand"]),
+            }
+
+    with open(cache_path, "w", encoding="utf-8") as f:
+        json.dump(targets, f, indent=2)
+    return targets
+
+
+def detect_motifs(seq: str) -> list[str]:
+    found = []
+    for label, (fwd, rev) in MOTIFS.items():
+        if fwd in seq or rev in seq:
+            found.append(label)
+    pals = find_palindromes(seq, min_len=6)
+    if pals:
+        found.append(f"Palindrom({','.join(pals)})")
+    return found
+
+
+def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 350000) -> list[dict]:
+    print(f"=== Blindspot-Bridge für Gen: {gene} (k={k}, Flanke=±{flank} bp) ===")
+    ortho = resolve_orthologs(gene)
+    for sp, info in ortho.items():
+        span = info["end"] - info["start"]
+        print(f"  {sp:16s}: Chr {info['chrom']}:{info['start']}..{info['end']} (Strang {info['strand']}, {span:,} bp)")
+
+    if len(ortho) < 4:
+        print("Warnung: Nicht alle 4 Wirbeltier-Orthologen gefunden – breche ab.")
+        return []
+
+    h_info = ortho["homo_sapiens"]
+    h_start = max(1, h_info["start"] - flank)
+    h_end = min(h_info["end"] + flank, h_start + max_span)
+    h_strand = h_info["strand"]
+
+    human_seq = fetch_region_chunked("homo_sapiens", h_info["chrom"], h_start, h_end, h_strand, f"bridge_{gene}_human")
+    exons = fetch_features_chunked(h_info["chrom"], h_start, h_end, "exon", f"bridge_{gene}_exons")
+    regs = fetch_features_chunked(h_info["chrom"], h_start, h_end, "regulatory", f"bridge_{gene}_reg")
+
+    h_kmers = extract_2bit_kmers(human_seq, k=k)
+    common = set(h_kmers.keys())
+    for sp in ("mus_musculus", "gallus_gallus", "danio_rerio"):
+        info = ortho[sp]
+        st = max(1, info["start"] - flank)
+        en = min(info["end"] + flank, st + max_span)
+        seq = fetch_region_chunked(sp, info["chrom"], st, en, info["strand"], f"bridge_{gene}_{sp}")
+        common &= set(extract_2bit_kmers(seq, k=k).keys())
+
+    starts = [pos for key in common for pos in h_kmers[key]]
+    islands = merge_positions_to_islands(human_seq, starts, k=k)
+
+    results: list[dict] = []
+    for s, e, seq in islands:
+        if is_low_complexity(seq):
+            continue
+        if h_strand == 1:
+            abs_s, abs_e = h_start + s, h_start + e - 1
+        else:
+            abs_e, abs_s = h_end - s, h_end - e + 1
+
+        in_exon = any(not (abs_e < int(ex["start"]) or abs_s > int(ex["end"])) for ex in exons)
+        in_reg = any(not (abs_e < int(r["start"]) or abs_s > int(r["end"])) for r in regs)
+        if in_exon:
+            continue
+
+        avg_p, max_p, ccre = ucsc_check_safe(f"chr{h_info['chrom']}", abs_s, abs_e)
+        motifs = detect_motifs(seq)
+        results.append(
+            {
+                "gene": gene,
+                "coord": f"chr{h_info['chrom']}:{abs_s}..{abs_e}",
+                "length": e - s,
+                "ensembl_reg": in_reg,
+                "encode_ccre": ccre,
+                "phylo_avg": round(avg_p, 2),
+                "phylo_max": round(max_p, 2),
+                "motifs": motifs,
+                "seq": seq,
+                "blindspot": (not in_reg and ccre == 0),
+            }
+        )
+
+    blindspots = [r for r in results if r["blindspot"]]
+    print(f"\nErgebnis: {len(results)} nicht-kodierende 450M-Inseln | Davon echte BLIND SPOTS (Ensembl=0 & ENCODE=0): {len(blindspots)}\n")
+    for idx, r in enumerate(sorted(blindspots, key=lambda x: (-x["phylo_avg"], -x["length"])), start=1):
+        m_str = ", ".join(r["motifs"]) if r["motifs"] else "keine Standard-Motive"
+        print(f"  BLIND SPOT #{idx:2d}: {r['coord']} ({r['length']} bp) | phyloP Ø={r['phylo_avg']} (Max {r['phylo_max']}) | {m_str}")
+        print(f"                  {r['seq']}")
+
+    out_json = os.path.join(CACHE_DIR, f"{gene}_blindspots.json")
+    with open(out_json, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2)
+    print(f"\nReport gespeichert: {out_json}")
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Blindspot-Bridge für 450-Mio.-Jahre-DNA-Schalter")
+    parser.add_argument("gene", nargs="?", default="FOXP1", help="Menschliches Gen-Symbol (z.B. MEIS2, FOXP1, DACH1)")
+    parser.add_argument("--k", type=int, default=18, help="k-mer-Länge (Standard: 18)")
+    parser.add_argument("--flank", type=int, default=10000, help="Flanke in bp (Standard: 10000)")
+    args = parser.parse_args()
+    run_bridge(args.gene.upper(), k=args.k, flank=args.flank)
+
+
+if __name__ == "__main__":
+    main()
