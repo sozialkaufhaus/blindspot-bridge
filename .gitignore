@@ -4,6 +4,9 @@ nuclear_cache/
 bridge_cache/
 __pycache__/
 *.pyc
+build/
+dist/
+*.egg-info/
 human_mt_grch38.txt
 chimp_mt.txt
 fibonacci_4state_torus.obj
