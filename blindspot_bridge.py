@@ -35,6 +35,27 @@ def ucsc_check_safe(chrom: str, s: int, e: int) -> tuple[float, float, int]:
                 time.sleep(1.5)
     return 0.0, 0.0, -1
 
+
+def ensembl_variation_check(chrom_bare: str, s: int, e: int) -> tuple[int, int, list[str]]:
+    """Prüft bekannte menschliche Varianten & ClinVar-Einstufungen über Ensembl."""
+    url = (
+        f"https://rest.ensembl.org/overlap/region/human/"
+        f"{chrom_bare}:{s}..{e}?feature=variation;content-type=application/json"
+    )
+    try:
+        data = get_json(url)
+        if not isinstance(data, list):
+            return 0, 0, []
+        clin_list = []
+        for v in data:
+            sigs = v.get("clinical_significance") or []
+            if sigs:
+                vid = v.get("id", "?")
+                clin_list.append(f"{vid} ({'/'.join(sigs)})")
+        return len(data), len(clin_list), clin_list[:5]
+    except Exception:
+        return 0, 0, []
+
 CACHE_DIR = "bridge_cache"
 
 MOTIFS = {
@@ -181,6 +202,10 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
             continue
 
         avg_p, max_p, ccre = ucsc_check_safe(f"chr{h_info['chrom']}", abs_s, abs_e)
+        is_blind = (not in_reg and ccre == 0)
+        var_total, clin_count, clin_details = (
+            ensembl_variation_check(h_info["chrom"], abs_s, abs_e) if is_blind else (0, 0, [])
+        )
         motifs = detect_motifs(seq)
         results.append(
             {
@@ -191,9 +216,12 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
                 "encode_ccre": ccre,
                 "phylo_avg": round(avg_p, 2),
                 "phylo_max": round(max_p, 2),
+                "var_total": var_total,
+                "clin_count": clin_count,
+                "clin_details": clin_details,
                 "motifs": motifs,
                 "seq": seq,
-                "blindspot": (not in_reg and ccre == 0),
+                "blindspot": is_blind,
             }
         )
 
@@ -201,7 +229,8 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
     print(f"\nErgebnis: {len(results)} nicht-kodierende 450M-Inseln | Davon echte BLIND SPOTS (Ensembl=0 & ENCODE=0): {len(blindspots)}\n")
     for idx, r in enumerate(sorted(blindspots, key=lambda x: (-x["phylo_avg"], -x["length"])), start=1):
         m_str = ", ".join(r["motifs"]) if r["motifs"] else "keine Standard-Motive"
-        print(f"  BLIND SPOT #{idx:2d}: {r['coord']} ({r['length']} bp) | phyloP Ø={r['phylo_avg']} (Max {r['phylo_max']}) | {m_str}")
+        clin_str = f" | ClinVar: {r['clin_count']} ({', '.join(r['clin_details'])})" if r["clin_count"] else f" | Varianten: {r['var_total']} (ClinVar: 0)"
+        print(f"  BLIND SPOT #{idx:2d}: {r['coord']} ({r['length']} bp) | phyloP Ø={r['phylo_avg']} (Max {r['phylo_max']}){clin_str} | {m_str}")
         print(f"                  {r['seq']}")
 
     out_json = os.path.join(CACHE_DIR, f"{gene}_blindspots.json")

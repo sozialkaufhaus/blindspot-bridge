@@ -26,6 +26,14 @@ DEFAULT_GENE_PANEL = [
     "EMX2",
     "LHX2",
     "TBR1",
+    "AUTS2",
+    "NPAS3",
+    "FOXP1",
+    "CHD8",
+    "SCN2A",
+    "ARX",
+    "RELN",
+    "DCX",
 ]
 
 
@@ -75,6 +83,8 @@ def _summarize_cluster(gene: str, group: list[dict]) -> dict:
     avg_phylo = sum(x["phylo_avg"] * x["length"] for x in group) / max(1, total_bp)
     max_phylo = max(x["phylo_max"] for x in group)
     motifs = sorted({m for x in group for m in x.get("motifs", [])})
+    clin_count = sum(int(x.get("clin_count", 0)) for x in group)
+    clin_details = [d for x in group for d in x.get("clin_details", [])][:5]
     return {
         "gene": gene,
         "cluster_coord": f"{chrom}:{c_start}..{c_end}",
@@ -83,6 +93,8 @@ def _summarize_cluster(gene: str, group: list[dict]) -> dict:
         "total_conserved_bp": total_bp,
         "phylo_avg": round(avg_phylo, 2),
         "phylo_max": round(max_phylo, 2),
+        "clin_count": clin_count,
+        "clin_details": clin_details,
         "motifs": motifs,
         "members": [
             {"coord": x["coord"], "length": x["length"], "phylo_avg": x["phylo_avg"], "seq": x["seq"]}
@@ -104,13 +116,14 @@ def write_master_catalog(clusters: list[dict], scanned_genes: list[str]) -> None
         "",
         "Filterkriterien: **100 % identisch (Mensch, Maus, Huhn, Zebrafisch)** | **Exons = 0** | **Ensembl Reg. = 0** | **ENCODE cCRE = 0** | **UCSC `phyloP100way` Ø >= 6,0** | Cluster-Abstand <= `500 bp`.",
         "",
-        "| Rang | Gen | Cluster-Koordinate (`hg38`) | Kerne | Konserviert gesamt | Spanne | `phyloP` Ø (Max) | Erkannte Motive / Palindrome |",
-        "| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
+        "| Rang | Gen | Cluster-Koordinate (`hg38`) | Kerne | Konserviert gesamt | Spanne | `phyloP` Ø (Max) | ClinVar | Erkannte Motive / Palindrome |",
+        "| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
     ]
     for idx, c in enumerate(clusters, start=1):
         m_str = ", ".join(c["motifs"]) if c["motifs"] else "—"
+        clin_str = f"**{c['clin_count']}**" if c.get("clin_count") else "0"
         lines.append(
-            f"| **{idx}** | `{c['gene']}` | `{c['cluster_coord']}` | {c['count']} | {c['total_conserved_bp']} bp | {c['span_bp']} bp | **{c['phylo_avg']}** ({c['phylo_max']}) | {m_str} |"
+            f"| **{idx}** | `{c['gene']}` | `{c['cluster_coord']}` | {c['count']} | {c['total_conserved_bp']} bp | {c['span_bp']} bp | **{c['phylo_avg']}** ({c['phylo_max']}) | {clin_str} | {m_str} |"
         )
 
     with open("MASTER_BLINDSPOT_CATALOG.md", "w", encoding="utf-8") as f:

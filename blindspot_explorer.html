@@ -219,6 +219,9 @@
       list.innerHTML = sorted.map((r, i) => {
         const pct = Math.max(0, Math.min(100, (r.phylo_avg / 10) * 100));
         const motifBadges = (r.motifs || []).map(m => `<span class="badge badge-motif">${m}</span>`).join("");
+        const clinBadge = r.clin_count > 0
+          ? `<span class="badge badge-blind" title="${(r.clin_details || []).join(', ')}">ClinVar: ${r.clin_count} (${(r.clin_details || [])[0] || ''})</span>`
+          : (r.var_total !== undefined ? `<span class="badge">Varianten: ${r.var_total} (ClinVar: 0)</span>` : "");
         return `
           <div class="spot-card ${r.blindspot ? "is-blind" : ""}">
             <div class="spot-head">
@@ -229,6 +232,7 @@
               <div class="badges">
                 ${r.blindspot ? `<span class="badge badge-blind">BLIND SPOT (Ensembl=0 &amp; ENCODE=0)</span>` : `<span class="badge badge-ok">Bereits annotiert</span>`}
                 <span class="badge">phyloP Ø ${r.phylo_avg} (Max ${r.phylo_max})</span>
+                ${clinBadge}
                 ${motifBadges}
               </div>
             </div>
