@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blindspot-Explorer — 450-Mio.-Jahre-DNA-Schnittstelle</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #233047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --hot: #f43f5e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 16px 24px;
+      background: #0e1420;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    h1 { margin: 0; font-size: 1.2rem; }
+    .sub { font-size: 0.84rem; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="text"] {
+      background: #0b0f17;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 0.9rem;
+      width: 160px;
+      text-transform: uppercase;
+    }
+    button {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    button:hover { background: #283548; }
+    button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+    button.active { background: #0284c7; border-color: #38bdf8; }
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .gene-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 800px) { .stats-row { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box {
+      background: #0e1420;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-val { font-size: 1.45rem; font-weight: 700; color: var(--accent); }
+    .spot-card {
+      background: #0e1420;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .spot-card.is-blind { border-left: 4px solid var(--hot); }
+    .spot-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .coord { font-family: ui-monospace, monospace; font-weight: 650; color: #e0f2fe; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+    .badge-blind { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+    .badge-motif { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+    .badge-ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+    .phylo-bar-bg {
+      height: 8px;
+      background: #0b0f17;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 6px 0 8px;
+      border: 1px solid var(--border);
+    }
+    .phylo-bar-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #10b981); }
+    .seq {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.82rem;
+      word-break: break-all;
+      color: #94a3b8;
+      background: #0b0f17;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Blindspot-Explorer</h1>
+      <div class="sub">450-Mio.-Jahre-2-Bit-Scanner &times; Ensembl &times; UCSC phyloP100way &times; ENCODE cCREs</div>
+    </div>
+    <div class="controls">
+      <input id="geneInput" type="text" placeholder="Gen (z.B. PAX6)" value="DACH1" />
+      <button id="btnScan" class="primary">Gen scannen</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="card">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <div class="gene-pills" id="genePills">Lade gespeicherte Gene…</div>
+        <label class="sub" style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input id="onlyBlind" type="checkbox" checked /> Nur echte Blind Spots (Ensembl=0 &amp; ENCODE=0)
+        </label>
+      </div>
+      <div id="statusMsg" class="sub" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="stats-row" id="statsRow"></div>
+    <div id="resultsList"></div>
+  </main>
+
+  <script>
+    let currentGene = "";
+    let currentResults = [];
+
+    async function loadGenes(selectGene = null) {
+      const res = await fetch("/api/genes");
+      const data = await res.json();
+      const pills = document.getElementById("genePills");
+      if (!data.genes.length) {
+        pills.innerHTML = `<span class="sub">Noch keine Gene im Cache. Starte oben einen Scan.</span>`;
+        return;
+      }
+      const target = selectGene || (data.genes.includes("DACH1") ? "DACH1" : data.genes[0]);
+      pills.innerHTML = `<span class="sub">Gescannte Gene:</span>` + data.genes.map(g =>
+        `<button class="pill ${g === target ? "active" : ""}" data-gene="${g}">${g}</button>`
+      ).join("");
+      pills.querySelectorAll(".pill").forEach(btn => {
+        btn.addEventListener("click", () => selectAndLoad(btn.dataset.gene));
+      });
+      await selectAndLoad(target);
+    }
+
+    async function selectAndLoad(gene) {
+      currentGene = gene;
+      document.querySelectorAll(".pill").forEach(b => b.classList.toggle("active", b.dataset.gene === gene));
+      const res = await fetch(`/api/results/${gene}`);
+      const data = await res.json();
+      currentResults = data.results || [];
+      renderResults();
+    }
+
+    function renderResults() {
+      const onlyBlind = document.getElementById("onlyBlind").checked;
+      const blindSpots = currentResults.filter(r => r.blindspot);
+      const shown = onlyBlind ? blindSpots : currentResults;
+      const sorted = shown.slice().sort((a, b) => (b.phylo_avg - a.phylo_avg) || (b.length - a.length));
+
+      const maxPhylo = currentResults.length ? Math.max(...currentResults.map(r => r.phylo_max || 0)) : 0;
+      const maxLen = currentResults.length ? Math.max(...currentResults.map(r => r.length || 0)) : 0;
+
+      document.getElementById("statsRow").innerHTML = `
+        <div class="stat-box"><div class="sub">Aktives Gen</div><div class="stat-val">${currentGene}</div></div>
+        <div class="stat-box"><div class="sub">450M-Inseln (nicht-kod.)</div><div class="stat-val">${currentResults.length}</div></div>
+        <div class="stat-box"><div class="sub">Echte Blind Spots</div><div class="stat-val" style="color:var(--hot);">${blindSpots.length}</div></div>
+        <div class="stat-box"><div class="sub">Max phyloP / Max Länge</div><div class="stat-val" style="color:var(--ok);">${maxPhylo} / ${maxLen} bp</div></div>
+      `;
+
+      const list = document.getElementById("resultsList");
+      if (!sorted.length) {
+        list.innerHTML = `<div class="card sub">Keine Treffer für den aktuellen Filter.</div>`;
+        return;
+      }
+
+      list.innerHTML = sorted.map((r, i) => {
+        const pct = Math.max(0, Math.min(100, (r.phylo_avg / 10) * 100));
+        const motifBadges = (r.motifs || []).map(m => `<span class="badge badge-motif">${m}</span>`).join("");
+        return `
+          <div class="spot-card ${r.blindspot ? "is-blind" : ""}">
+            <div class="spot-head">
+              <div>
+                <span class="coord">#${i + 1} &nbsp; ${r.coord}</span>
+                <span class="sub">(${r.length} bp)</span>
+              </div>
+              <div class="badges">
+                ${r.blindspot ? `<span class="badge badge-blind">BLIND SPOT (Ensembl=0 &amp; ENCODE=0)</span>` : `<span class="badge badge-ok">Bereits annotiert</span>`}
+                <span class="badge">phyloP Ø ${r.phylo_avg} (Max ${r.phylo_max})</span>
+                ${motifBadges}
+              </div>
+            </div>
+            <div class="phylo-bar-bg"><div class="phylo-bar-fill" style="width:${pct}%"></div></div>
+            <div class="seq">${r.seq}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("onlyBlind").addEventListener("change", renderResults);
+
+    document.getElementById("btnScan").addEventListener("click", async () => {
+      const gene = document.getElementById("geneInput").value.trim().toUpperCase();
+      if (!gene) return;
+      const status = document.getElementById("statusMsg");
+      status.textContent = `Scanne ${gene} über 4 Wirbeltiere + Ensembl + UCSC (dauert ca. 20–45 Sekunden)…`;
+      try {
+        const res = await fetch("/api/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gene })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Scan fehlgeschlagen");
+        status.textContent = `Scan für ${gene} abgeschlossen (${data.results.length} nicht-kodierende Inseln).`;
+        await loadGenes(gene);
+      } catch (err) {
+        status.textContent = `Fehler: ${err.message}`;
+      }
+    });
+
+    loadGenes();
+  </script>
+</body>
+</html>
