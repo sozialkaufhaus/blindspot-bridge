@@ -145,10 +145,30 @@
     <div class="controls">
       <input id="geneInput" type="text" placeholder="Gen (z.B. PAX6)" value="DACH1" />
       <button id="btnScan" class="primary">Gen scannen</button>
+      <input id="regionInput" type="text" style="width:210px; text-transform:none;" placeholder="Region (chr8:79254007-79386806)" />
+      <select id="genomeSelect" style="background:#0b0f17; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 8px;">
+        <option value="hg38" selected>hg38</option>
+        <option value="hg19">hg19</option>
+        <option value="mm39">mm39</option>
+        <option value="mm10">mm10</option>
+      </select>
+      <button id="btnRegion">Region prüfen</button>
+      <button id="btnToggleBed">BED-Import</button>
     </div>
   </header>
 
   <main>
+    <div id="bedPanel" class="card" style="display:none;">
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px;">
+        <strong>BED-Regionen importieren (CNEFinder / bedtools / scATAC)</strong>
+        <input id="bedLabel" type="text" placeholder="Label (z.B. MY_CNE)" value="WEB_BED" style="width:150px;" />
+        <input id="bedFile" type="file" accept=".bed,.txt" class="sub" />
+        <button id="btnRunBed" class="primary">BED analysieren</button>
+      </div>
+      <textarea id="bedText" rows="4" style="width:100%; background:#0b0f17; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px; font-family:ui-monospace,monospace; font-size:0.82rem;" placeholder="chr15&#9;37037600&#9;37037760&#10;chr13&#9;71546818&#9;71547272"></textarea>
+    </div>
+
+    <div id="regionCard" class="card" style="display:none;"></div>
     <div class="card">
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
         <div class="gene-pills" id="genePills">Lade gespeicherte Gene…</div>
@@ -204,7 +224,14 @@
       const maxLen = currentResults.length ? Math.max(...currentResults.map(r => r.length || 0)) : 0;
 
       document.getElementById("statsRow").innerHTML = `
-        <div class="stat-box"><div class="sub">Aktives Gen</div><div class="stat-val">${currentGene}</div></div>
+        <div class="stat-box">
+          <div class="sub">Aktives Gen / Set</div>
+          <div class="stat-val">${currentGene}</div>
+          <div style="margin-top:6px; display:flex; gap:8px;">
+            <a href="/api/export/${encodeURIComponent(currentGene)}.tsv" class="badge badge-motif" style="text-decoration:none;">⬇ TSV</a>
+            <a href="/api/export/${encodeURIComponent(currentGene)}.bed" class="badge badge-ok" style="text-decoration:none;">⬇ BED</a>
+          </div>
+        </div>
         <div class="stat-box"><div class="sub">450M-Inseln (nicht-kod.)</div><div class="stat-val">${currentResults.length}</div></div>
         <div class="stat-box"><div class="sub">Echte Blind Spots</div><div class="stat-val" style="color:var(--hot);">${blindSpots.length}</div></div>
         <div class="stat-box"><div class="sub">Max phyloP / Max Länge</div><div class="stat-val" style="color:var(--ok);">${maxPhylo} / ${maxLen} bp</div></div>
@@ -222,12 +249,15 @@
         const clinBadge = r.clin_count > 0
           ? `<span class="badge badge-blind" title="${(r.clin_details || []).join(', ')}">ClinVar: ${r.clin_count} (${(r.clin_details || [])[0] || ''})</span>`
           : (r.var_total !== undefined ? `<span class="badge">Varianten: ${r.var_total} (ClinVar: 0)</span>` : "");
+        const g = r.genome || "hg38";
+        const ucscUrl = r.ucsc_url || `https://genome.ucsc.edu/cgi-bin/hgTracks?db=${g}&position=${encodeURIComponent(r.coord.replace("..", "-"))}`;
         return `
           <div class="spot-card ${r.blindspot ? "is-blind" : ""}">
             <div class="spot-head">
               <div>
                 <span class="coord">#${i + 1} &nbsp; ${r.coord}</span>
-                <span class="sub">(${r.length} bp)</span>
+                <span class="sub">(${r.length} bp &middot; ${g})</span>
+                <a href="${ucscUrl}" target="_blank" rel="noopener" class="badge badge-motif" style="text-decoration:none; margin-left:6px;">UCSC ↗</a>
               </div>
               <div class="badges">
                 ${r.blindspot ? `<span class="badge badge-blind">BLIND SPOT (Ensembl=0 &amp; ENCODE=0)</span>` : `<span class="badge badge-ok">Bereits annotiert</span>`}
@@ -260,6 +290,78 @@
         if (!res.ok) throw new Error(data.error || "Scan fehlgeschlagen");
         status.textContent = `Scan für ${gene} abgeschlossen (${data.results.length} nicht-kodierende Inseln).`;
         await loadGenes(gene);
+      } catch (err) {
+        status.textContent = `Fehler: ${err.message}`;
+      }
+    });
+
+    document.getElementById("btnToggleBed").addEventListener("click", () => {
+      const p = document.getElementById("bedPanel");
+      p.style.display = p.style.display === "none" ? "block" : "none";
+    });
+
+    document.getElementById("bedFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.getElementById("bedText").value = await file.text();
+      if (!document.getElementById("bedLabel").value || document.getElementById("bedLabel").value === "WEB_BED") {
+        document.getElementById("bedLabel").value = file.name.replace(/\.[^.]+$/, "").toUpperCase();
+      }
+    });
+
+    document.getElementById("btnRunBed").addEventListener("click", async () => {
+      const bed_text = document.getElementById("bedText").value.trim();
+      const label = document.getElementById("bedLabel").value.trim().toUpperCase() || "WEB_BED";
+      const genome = document.getElementById("genomeSelect").value;
+      if (!bed_text) return;
+      const status = document.getElementById("statusMsg");
+      status.textContent = `Prüfe BED-Regionen (${label} | ${genome}) über Ensembl + UCSC…`;
+      try {
+        const res = await fetch("/api/bed", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bed_text, label, genome })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "BED-Analyse fehlgeschlagen");
+        status.textContent = `BED-Analyse für ${label} (${genome}) abgeschlossen (${data.results.length} nicht-kodierende Regionen).`;
+        await loadGenes(label);
+      } catch (err) {
+        status.textContent = `Fehler: ${err.message}`;
+      }
+    });
+
+    document.getElementById("btnRegion").addEventListener("click", async () => {
+      const region = document.getElementById("regionInput").value.trim();
+      const genome = document.getElementById("genomeSelect").value;
+      if (!region) return;
+      const status = document.getElementById("statusMsg");
+      const card = document.getElementById("regionCard");
+      status.textContent = `Lade ENCODE/Ensembl-Tracks für ${region} (${genome})…`;
+      try {
+        const res = await fetch("/api/region", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ region, genome })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Region-Abfrage fehlgeschlagen");
+        const tfs = (d.tf_factors || []).slice(0, 20).join(", ") || "keine";
+        card.style.display = "block";
+        card.innerHTML = `
+          <div class="spot-head">
+            <div><span class="coord">ENCODE &amp; Regulator Extract: ${d.region}</span> <span class="sub">(${d.genome})</span></div>
+            <a href="${d.ucsc_url}" target="_blank" rel="noopener" class="badge badge-motif" style="text-decoration:none;">Im UCSC Browser öffnen ↗</a>
+          </div>
+          <div class="badges" style="margin-bottom:8px;">
+            <span class="badge badge-ok">ENCODE cCREs: ${(d.encodeCcreCombined || []).length}</span>
+            <span class="badge">DNase: ${(d.wgEncodeRegDnaseClustered || []).length}</span>
+            <span class="badge badge-motif">TF ChIP-seq: ${(d.encRegTfbsClustered || []).length} (${(d.tf_factors || []).length} Faktoren)</span>
+            <span class="badge">Ensembl Regulatory: ${(d.ensembl_regulatory || []).length}</span>
+          </div>
+          <div class="sub">TF-Auswahl: ${tfs}</div>
+        `;
+        status.textContent = `Region ${d.region} (${d.genome}) erfolgreich abgefragt.`;
       } catch (err) {
         status.textContent = `Fehler: ${err.message}`;
       }

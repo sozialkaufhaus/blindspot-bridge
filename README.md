@@ -1,5 +1,29 @@
 # 2-Bit Comparative Genomics & Blindspot-Bridge
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sozialkaufhaus/blindspot-bridge/blob/main/notebooks/blindspot_bridge_colab.ipynb)
+
+A lightweight, zero-download Python tool (Windows/Linux/macOS & Colab) that queries **Ensembl REST**, **UCSC `phyloP`**, **ENCODE cCRE / DNase / TF ChIP-seq**, and **ClinVar** live for any gene locus, region, or BED file — without downloading multi-GB BigWig/BigBed files or compiling `pyBigWig`.
+
+### Quickstart (English)
+```bash
+pip install git+https://github.com/sozialkaufhaus/blindspot-bridge.git
+
+# 1. Scan a gene for 450M-year conserved non-coding blindspots (outputs JSON + TSV + BED + UCSC links)
+blindspot-bridge MEIS2
+
+# 2. Extract ENCODE cCRE, DNase, TF ChIP-seq & Ensembl Regulatory for any region
+blindspot-bridge --region chr8:79254007-79386806 --genome hg38
+
+# 3. Annotate a BED file (CNEFinder, bedtools, scATAC) across hg38 / hg19 / mm39 / mm10
+blindspot-bridge --bed sample_cnefinder.bed --label CNEFINDER_DEMO --genome hg38
+
+# 4. Launch the local Web UI (http://localhost:8766) or stdio MCP server
+python bridge_server.py
+blindspot-mcp
+```
+
+---
+
 Ein leichtgewichtiges Python-Werkzeug, das DNA-Sequenzen per **2-Bit-4-Zustands-Packing** (`A=00, C=01, G=10, T=11` — 32 Basen pro 64-Bit-Register) komprimiert und über mehrere Wirbeltier-Arten (~450 Millionen Jahre Evolution) hinweg nach **unmarkierten regulatorischen Kernen („Blind Spots“)** sucht.
 
 ## Hauptwerkzeug: `blindspot_bridge.py`

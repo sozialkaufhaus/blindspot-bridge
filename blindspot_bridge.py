@@ -13,6 +13,7 @@ Nimmt ein beliebiges menschliches Gen-Symbol (z. B. MEIS2, PAX6, FOXP2, DACH1) u
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import time
@@ -24,12 +25,120 @@ from pax6_discovery_scan import is_low_complexity
 from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
 from uncharted_meis2_scan import fetch_features_chunked, fetch_region_chunked
 
+GENOME_CONFIG = {
+    "hg38": {
+        "ensembl_base": "https://rest.ensembl.org",
+        "ensembl_species": "human",
+        "phylo_track": "phyloP100way",
+        "ccre_track": "encodeCcreCombined",
+        "dnase_track": "wgEncodeRegDnaseClustered",
+        "tf_track": "encRegTfbsClustered",
+    },
+    "hg19": {
+        "ensembl_base": "https://grch37.rest.ensembl.org",
+        "ensembl_species": "human",
+        "phylo_track": "phyloP100way",
+        "ccre_track": None,
+        "dnase_track": "wgEncodeRegDnaseClusteredV3",
+        "tf_track": "wgEncodeRegTfbsClusteredV3",
+    },
+    "mm39": {
+        "ensembl_base": "https://rest.ensembl.org",
+        "ensembl_species": "mouse",
+        "phylo_track": "phyloP35way",
+        "ccre_track": "encodeCcreCombined",
+        "dnase_track": None,
+        "tf_track": None,
+    },
+    "mm10": {
+        "ensembl_base": "https://rest.ensembl.org",
+        "ensembl_species": "mouse",
+        "phylo_track": "phyloP60way",
+        "ccre_track": "encodeCcreCombined",
+        "dnase_track": None,
+        "tf_track": None,
+    },
+}
 
-def ucsc_check_safe(chrom: str, s: int, e: int) -> tuple[float, float, int]:
-    """Fragt UCSC phyloP100way + ENCODE cCREs mit Retry-Schutz ab."""
+
+def ucsc_browser_url(genome: str, chrom_ucsc: str, s: int, e: int) -> str:
+    """Erzeugt einen direkten Klick-Link in den UCSC Genome Browser."""
+    return f"https://genome.ucsc.edu/cgi-bin/hgTracks?db={genome}&position={chrom_ucsc}%3A{s}-{e}"
+
+
+def export_blindspot_reports(results: list[dict], base_name: str, genome: str = "hg38") -> tuple[str, str, str]:
+    """Speichert Ergebnisse einheitlich als JSON, TSV (Excel/R) und BED (IGV/UCSC)."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    out_json = os.path.join(CACHE_DIR, f"{base_name}_blindspots.json")
+    out_tsv = os.path.join(CACHE_DIR, f"{base_name}_blindspots.tsv")
+    out_bed = os.path.join(CACHE_DIR, f"{base_name}_blindspots.bed")
+
+    with open(out_json, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2)
+
+    tsv_fields = [
+        "gene", "genome", "coord", "length", "phylo_avg", "phylo_max",
+        "encode_ccre", "ensembl_reg", "blindspot", "var_total", "clin_count",
+        "motifs", "ucsc_url",
+    ]
+    with open(out_tsv, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=tsv_fields, delimiter="\t")
+        writer.writeheader()
+        for r in results:
+            writer.writerow({
+                "gene": r.get("gene", base_name),
+                "genome": r.get("genome", genome),
+                "coord": r["coord"],
+                "length": r["length"],
+                "phylo_avg": r["phylo_avg"],
+                "phylo_max": r["phylo_max"],
+                "encode_ccre": r["encode_ccre"],
+                "ensembl_reg": r["ensembl_reg"],
+                "blindspot": r["blindspot"],
+                "var_total": r.get("var_total", 0),
+                "clin_count": r.get("clin_count", 0),
+                "motifs": ",".join(r.get("motifs", [])),
+                "ucsc_url": r.get("ucsc_url", ""),
+            })
+
+    bed_rows = [r for r in results if r.get("blindspot")] or results
+    with open(out_bed, "w", encoding="utf-8") as f:
+        f.write(f"track name=\"{base_name}_blindspots\" description=\"Blindspot-Bridge ({genome})\"\n")
+        for idx, r in enumerate(bed_rows, start=1):
+            chrom_p, span_p = r["coord"].split(":")
+            s_str, e_str = span_p.split("..")
+            bed_s = max(0, int(s_str) - 1)
+            bed_e = int(e_str)
+            score = min(1000, max(0, int(round(float(r.get("phylo_avg", 0)) * 100))))
+            tag = "BLINDSPOT" if r.get("blindspot") else "ANNOTATED"
+            f.write(f"{chrom_p}\t{bed_s}\t{bed_e}\t{base_name}_{tag}_{idx}\t{score}\t.\n")
+
+    return out_json, out_tsv, out_bed
+
+
+def ucsc_check_safe(chrom: str, s: int, e: int, genome: str = "hg38") -> tuple[float, float, int]:
+    """Fragt UCSC phyloP + ENCODE cCREs mit Retry-Schutz ab."""
+    cfg = GENOME_CONFIG.get(genome, GENOME_CONFIG["hg38"])
     for attempt in range(3):
         try:
-            return ucsc_check(chrom, s, e)
+            if genome == "hg38":
+                return ucsc_check(chrom, s, e)
+            phylo_url = (
+                f"https://api.genome.ucsc.edu/getData/track?"
+                f"genome={genome};track={cfg['phylo_track']};chrom={chrom};start={s - 1};end={e}"
+            )
+            pd = get_json(phylo_url)
+            vals = [float(it["value"]) for it in (pd.get(chrom, []) if isinstance(pd, dict) else []) if "value" in it]
+            avg_p = (sum(vals) / len(vals)) if vals else 0.0
+            max_p = max(vals) if vals else 0.0
+            ccre = 0
+            if cfg["ccre_track"]:
+                cd = get_json(
+                    f"https://api.genome.ucsc.edu/getData/track?"
+                    f"genome={genome};track={cfg['ccre_track']};chrom={chrom};start={s - 1};end={e}"
+                )
+                ccre = len(cd.get(cfg["ccre_track"], [])) if isinstance(cd, dict) else 0
+            return avg_p, max_p, ccre
         except Exception:
             if attempt < 2:
                 time.sleep(1.5)
@@ -210,6 +319,7 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
         results.append(
             {
                 "gene": gene,
+                "genome": "hg38",
                 "coord": f"chr{h_info['chrom']}:{abs_s}..{abs_e}",
                 "length": e - s,
                 "ensembl_reg": in_reg,
@@ -222,6 +332,7 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
                 "motifs": motifs,
                 "seq": seq,
                 "blindspot": is_blind,
+                "ucsc_url": ucsc_browser_url("hg38", f"chr{h_info['chrom']}", abs_s, abs_e),
             }
         )
 
@@ -231,24 +342,26 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
         m_str = ", ".join(r["motifs"]) if r["motifs"] else "keine Standard-Motive"
         clin_str = f" | ClinVar: {r['clin_count']} ({', '.join(r['clin_details'])})" if r["clin_count"] else f" | Varianten: {r['var_total']} (ClinVar: 0)"
         print(f"  BLIND SPOT #{idx:2d}: {r['coord']} ({r['length']} bp) | phyloP Ø={r['phylo_avg']} (Max {r['phylo_max']}){clin_str} | {m_str}")
+        print(f"                  UCSC: {r['ucsc_url']}")
         print(f"                  {r['seq']}")
 
-    out_json = os.path.join(CACHE_DIR, f"{gene}_blindspots.json")
-    with open(out_json, "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2)
-    print(f"\nReport gespeichert: {out_json}")
+    out_json, out_tsv, out_bed = export_blindspot_reports(results, gene, genome="hg38")
+    print(f"\nReports gespeichert:\n  JSON: {out_json}\n  TSV:  {out_tsv}\n  BED:  {out_bed}")
     return results
 
 
-def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
+def score_bed_file(bed_path: str, label: str | None = None, genome: str = "hg38") -> list[dict]:
     """Liest eine BED-Datei (z.B. aus CNEFinder oder bedtools) ein und prüft jede Region
-    gegen Ensembl Exons/Regulatory, UCSC phyloP100way, ENCODE cCREs, ClinVar & Motive.
+    gegen Ensembl Exons/Regulatory, UCSC phyloP, ENCODE cCREs, ClinVar & Motive.
     """
+    cfg = GENOME_CONFIG.get(genome, GENOME_CONFIG["hg38"])
+    ens_base = cfg["ensembl_base"]
+    ens_species = cfg["ensembl_species"]
     os.makedirs(CACHE_DIR, exist_ok=True)
     base_label = (label or os.path.splitext(os.path.basename(bed_path))[0]).upper()
     results: list[dict] = []
 
-    print(f"=== BED-Import (CNEFinder / bedtools Bridge): {bed_path} -> Label {base_label} ===")
+    print(f"=== BED-Import ({genome} | CNEFinder / bedtools Bridge): {bed_path} -> Label {base_label} ===")
     with open(bed_path, "r", encoding="utf-8") as f:
         lines = [ln.strip() for ln in f if ln.strip() and not ln.startswith(("#", "track", "browser"))]
 
@@ -266,7 +379,7 @@ def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
         if abs_e < abs_s:
             continue
 
-        seq_url = f"https://rest.ensembl.org/sequence/region/human/{chrom_bare}:{abs_s}..{abs_e}:1?content-type=text/plain"
+        seq_url = f"{ens_base}/sequence/region/{ens_species}/{chrom_bare}:{abs_s}..{abs_e}:1?content-type=text/plain"
         try:
             req = urllib.request.Request(seq_url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=25) as r:
@@ -275,24 +388,25 @@ def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
             seq = ""
 
         exons = get_json(
-            f"https://rest.ensembl.org/overlap/region/human/{chrom_bare}:{abs_s}..{abs_e}?feature=exon;content-type=application/json"
+            f"{ens_base}/overlap/region/{ens_species}/{chrom_bare}:{abs_s}..{abs_e}?feature=exon;content-type=application/json"
         )
         regs = get_json(
-            f"https://rest.ensembl.org/overlap/region/human/{chrom_bare}:{abs_s}..{abs_e}?feature=regulatory;content-type=application/json"
+            f"{ens_base}/overlap/region/{ens_species}/{chrom_bare}:{abs_s}..{abs_e}?feature=regulatory;content-type=application/json"
         )
         if isinstance(exons, list) and len(exons) > 0:
             continue
 
         in_reg = isinstance(regs, list) and len(regs) > 0
-        avg_p, max_p, ccre = ucsc_check_safe(chrom_ucsc, abs_s, abs_e)
+        avg_p, max_p, ccre = ucsc_check_safe(chrom_ucsc, abs_s, abs_e, genome=genome)
         is_blind = (not in_reg and ccre == 0)
         var_total, clin_count, clin_details = (
-            ensembl_variation_check(chrom_bare, abs_s, abs_e) if is_blind else (0, 0, [])
+            ensembl_variation_check(chrom_bare, abs_s, abs_e) if (is_blind and genome == "hg38") else (0, 0, [])
         )
         motifs = detect_motifs(seq) if seq else []
         results.append(
             {
                 "gene": base_label,
+                "genome": genome,
                 "coord": f"{chrom_ucsc}:{abs_s}..{abs_e}",
                 "length": abs_e - abs_s + 1,
                 "ensembl_reg": in_reg,
@@ -305,6 +419,7 @@ def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
                 "motifs": motifs,
                 "seq": seq,
                 "blindspot": is_blind,
+                "ucsc_url": ucsc_browser_url(genome, chrom_ucsc, abs_s, abs_e),
             }
         )
 
@@ -313,19 +428,18 @@ def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
     for idx, r in enumerate(sorted(blindspots, key=lambda x: (-x["phylo_avg"], -x["length"])), start=1):
         m_str = ", ".join(r["motifs"]) if r["motifs"] else "keine Standard-Motive"
         print(f"  BED BLIND SPOT #{idx:2d}: {r['coord']} ({r['length']} bp) | phyloP Ø={r['phylo_avg']} (Max {r['phylo_max']}) | {m_str}")
+        print(f"                      UCSC: {r['ucsc_url']}")
 
-    out_json = os.path.join(CACHE_DIR, f"{base_label}_blindspots.json")
-    with open(out_json, "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2)
-    print(f"Report gespeichert: {out_json}")
+    out_json, out_tsv, out_bed = export_blindspot_reports(results, base_label, genome=genome)
+    print(f"Reports gespeichert:\n  JSON: {out_json}\n  TSV:  {out_tsv}\n  BED:  {out_bed}")
     return results
 
 
-def extract_encode_region(region_str: str) -> dict:
-    """Lädt für eine beliebige hg38-Region (z. B. chr8:79254007-79386806) alle
-    ENCODE-cCRE-, DNase-, ChIP-seq-TF-Spuren (JUND, POLR2A, RCOR1, ...) sowie
-    Ensembl-Regulatory-Einträge per REST-API – ohne Gigabyte-Downloads.
+def extract_encode_region(region_str: str, genome: str = "hg38") -> dict:
+    """Lädt für eine beliebige Region (z. B. chr8:79254007-79386806) alle
+    ENCODE-cCRE-, DNase-, ChIP-seq-TF-Spuren sowie Ensembl-Regulatory-Einträge per REST-API.
     """
+    cfg = GENOME_CONFIG.get(genome, GENOME_CONFIG["hg38"])
     os.makedirs(CACHE_DIR, exist_ok=True)
     clean = region_str.replace("..", "-").replace(",", "").strip()
     chrom_part, coords = clean.split(":")
@@ -334,35 +448,46 @@ def extract_encode_region(region_str: str) -> dict:
     s_str, e_str = coords.split("-")
     s, e = int(s_str), int(e_str)
 
-    tracks = {}
-    for track in ("encodeCcreCombined", "wgEncodeRegDnaseClustered", "encRegTfbsClustered"):
-        url = f"https://api.genome.ucsc.edu/getData/track?genome=hg38;track={track};chrom={chrom_ucsc};start={s};end={e}"
+    tracks: dict[str, list] = {"encodeCcreCombined": [], "wgEncodeRegDnaseClustered": [], "encRegTfbsClustered": []}
+    for key_out, track_name in [
+        ("encodeCcreCombined", cfg["ccre_track"]),
+        ("wgEncodeRegDnaseClustered", cfg["dnase_track"]),
+        ("encRegTfbsClustered", cfg["tf_track"]),
+    ]:
+        if not track_name:
+            continue
+        url = f"https://api.genome.ucsc.edu/getData/track?genome={genome};track={track_name};chrom={chrom_ucsc};start={s};end={e}"
         d = get_json(url)
-        tracks[track] = d.get(track, []) if isinstance(d, dict) else []
+        tracks[key_out] = d.get(track_name, []) if isinstance(d, dict) else []
 
     ens_reg = get_json(
-        f"https://rest.ensembl.org/overlap/region/human/{chrom_bare}:{s}..{e}?feature=regulatory;content-type=application/json"
+        f"{cfg['ensembl_base']}/overlap/region/{cfg['ensembl_species']}/{chrom_bare}:{s}..{e}?feature=regulatory;content-type=application/json"
     )
     if not isinstance(ens_reg, list):
         ens_reg = []
 
     tfs = sorted({str(it.get("name", "")) for it in tracks["encRegTfbsClustered"] if it.get("name")})
-    print(f"=== ENCODE & Regulator Region-Extract: {chrom_ucsc}:{s}-{e} ===")
-    print(f"  ENCODE cCREs (encodeCcreCombined):       {len(tracks['encodeCcreCombined'])} Treffer")
-    print(f"  ENCODE DNase (wgEncodeRegDnaseClustered): {len(tracks['wgEncodeRegDnaseClustered'])} Treffer")
-    print(f"  ENCODE ChIP-seq TFs (encRegTfbsClustered):{len(tracks['encRegTfbsClustered'])} Treffer ({len(tfs)} Faktoren)")
+    ucsc_link = ucsc_browser_url(genome, chrom_ucsc, s, e)
+    print(f"=== ENCODE & Regulator Region-Extract ({genome}): {chrom_ucsc}:{s}-{e} ===")
+    print(f"  UCSC Browser:                             {ucsc_link}")
+    print(f"  ENCODE cCREs (encodeCcreCombined):        {len(tracks['encodeCcreCombined'])} Treffer")
+    print(f"  ENCODE DNase (DNaseClustered):            {len(tracks['wgEncodeRegDnaseClustered'])} Treffer")
+    print(f"  ENCODE ChIP-seq TFs (TfbsClustered):      {len(tracks['encRegTfbsClustered'])} Treffer ({len(tfs)} Faktoren)")
     if tfs:
         print(f"    Faktoren (Auswahl): {', '.join(tfs[:18])}{'…' if len(tfs) > 18 else ''}")
-    print(f"  Ensembl Regulatory:                      {len(ens_reg)} Treffer")
+    print(f"  Ensembl Regulatory:                       {len(ens_reg)} Treffer")
 
-    safe_name = f"{chrom_ucsc}_{s}_{e}_encode_region.json"
+    safe_name = f"{genome}_{chrom_ucsc}_{s}_{e}_encode_region.json"
     out_path = os.path.join(CACHE_DIR, safe_name)
     payload = {
+        "genome": genome,
         "region": f"{chrom_ucsc}:{s}-{e}",
+        "ucsc_url": ucsc_link,
         "encodeCcreCombined": tracks["encodeCcreCombined"],
         "wgEncodeRegDnaseClustered": tracks["wgEncodeRegDnaseClustered"],
         "encRegTfbsClustered": tracks["encRegTfbsClustered"],
         "ensembl_regulatory": ens_reg,
+        "tf_factors": tfs,
     }
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
@@ -377,12 +502,13 @@ def main() -> None:
     parser.add_argument("--flank", type=int, default=10000, help="Flanke in bp (Standard: 10000)")
     parser.add_argument("--bed", type=str, default=None, help="Optional: BED-Datei aus CNEFinder/bedtools importieren")
     parser.add_argument("--label", type=str, default=None, help="Optionales Label für den BED-Import im Explorer")
-    parser.add_argument("--region", type=str, default=None, help="Optional: hg38-Region für ENCODE cCRE/DNase/ChIP-seq-Extract (z.B. chr8:79254007-79386806)")
+    parser.add_argument("--region", type=str, default=None, help="Optional: Region für ENCODE cCRE/DNase/ChIP-seq-Extract (z.B. chr8:79254007-79386806)")
+    parser.add_argument("--genome", choices=list(GENOME_CONFIG.keys()), default="hg38", help="Referenzgenom für --bed/--region (Standard: hg38)")
     args = parser.parse_args()
     if args.region:
-        extract_encode_region(args.region)
+        extract_encode_region(args.region, genome=args.genome)
     elif args.bed:
-        score_bed_file(args.bed, label=args.label)
+        score_bed_file(args.bed, label=args.label, genome=args.genome)
     else:
         run_bridge(args.gene.upper(), k=args.k, flank=args.flank)
 
