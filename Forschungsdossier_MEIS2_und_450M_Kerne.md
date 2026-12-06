@@ -43,7 +43,17 @@ Die Kerne **#1** und **#3** bilden zusammen mit einer mittleren `21-bp`-Insel (`
 
 ---
 
-## 5. Reproduzierbarkeit (Skripte im Workspace)
+## 5. Erweiterter Blindspot-Scan auf `FOXP2` & `DACH1` (`blindspot_bridge.py`)
+Mit der automatischen Schnittstelle (`Ensembl Orthologen + 2-Bit-450M-Scan + ENCODE cCRE=0 + Ensembl Reg=0`) wurden zwei weitere zentrale Gehirn-/Entwicklungs-Gene gescannt:
+
+* **`FOXP2` (Sprach- & Gehirn-Gen, Chr. 7):** `11` komplexe Blind Spots (`phyloP Ø` `6,04–8,31`, Max `9,94`), darunter eine **`36-bp`-Insel** (`chr7:114424572..114424607`) und eine **`21-bp`-Insel** (`chr7:114417538..114417558`, `phyloP Ø=8,31`).
+* **`DACH1` (Entwicklungs-Gen, Chr. 13):** **`22` komplexe Blind Spots** (alle `phyloP Ø` `7,09–8,50`, Max `9,60`), darunter:
+  * **`163 bp` am Stück** (`chr13:71727120..71727282`, `phyloP Ø=7,83`) mit **`MEIS (TGACAG)` + `DLX/HOX (ATTAAT)` + Palindrom `TTTAATTAAA`** bei `ENCODE=0` und `Ensembl=0`.
+  * **`455-bp`-Super-Cluster** (`chr13:71546818..71547272`, u. a. `130 bp` + `64 bp` + `33 bp`) und **`236-bp`-Super-Cluster** (`chr13:71772360..71772595`, u. a. `60 bp` + `47 bp`).
+
+---
+
+## 6. Reproduzierbarkeit (Skripte im Workspace)
 * `dna_2bit_scanner.py` — 2-Bit-Packing & bitweiser Motiv-Scan (Mensch MT)
 * `primate_mt_study.py` — 10-Primaten-MT-Scan + Null-Modell
 * `nuclear_dark_dna_scan.py` — Mensch vs. Maus `HOXA`-Scan

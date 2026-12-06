@@ -47,9 +47,16 @@ MOTIFS = {
 
 
 def get_json(url: str) -> dict | list:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=25) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(2.0)
+    return {}
 
 
 def lookup_gene(species: str, symbol: str) -> dict:
@@ -105,6 +112,17 @@ def resolve_orthologs(human_symbol: str) -> dict[str, dict]:
     return targets
 
 
+def is_complex_island(seq: str) -> bool:
+    """Filtert einfache Wiederholungen sowie Poly-A/T/G/C-Ausläufer heraus."""
+    if is_low_complexity(seq):
+        return False
+    n = len(seq)
+    if max(seq.count(b) for b in "ACGT") / n > 0.68:
+        return False
+    dinucs = {seq[i : i + 2] for i in range(n - 1)}
+    return len(dinucs) > 4
+
+
 def detect_motifs(seq: str) -> list[str]:
     found = []
     for label, (fwd, rev) in MOTIFS.items():
@@ -150,7 +168,7 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
 
     results: list[dict] = []
     for s, e, seq in islands:
-        if is_low_complexity(seq):
+        if not is_complex_island(seq):
             continue
         if h_strand == 1:
             abs_s, abs_e = h_start + s, h_start + e - 1
