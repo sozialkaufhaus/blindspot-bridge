@@ -240,13 +240,99 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
     return results
 
 
+def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
+    """Liest eine BED-Datei (z.B. aus CNEFinder oder bedtools) ein und prüft jede Region
+    gegen Ensembl Exons/Regulatory, UCSC phyloP100way, ENCODE cCREs, ClinVar & Motive.
+    """
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    base_label = (label or os.path.splitext(os.path.basename(bed_path))[0]).upper()
+    results: list[dict] = []
+
+    print(f"=== BED-Import (CNEFinder / bedtools Bridge): {bed_path} -> Label {base_label} ===")
+    with open(bed_path, "r", encoding="utf-8") as f:
+        lines = [ln.strip() for ln in f if ln.strip() and not ln.startswith(("#", "track", "browser"))]
+
+    for ln in lines:
+        parts = ln.split()
+        if len(parts) < 3:
+            continue
+        chrom_raw = parts[0]
+        chrom_bare = chrom_raw.replace("chr", "")
+        chrom_ucsc = f"chr{chrom_bare}"
+        bed_start = int(parts[1])
+        bed_end = int(parts[2])
+        abs_s = bed_start + 1  # BED ist 0-basiert halboffen [start, end)
+        abs_e = bed_end
+        if abs_e < abs_s:
+            continue
+
+        seq_url = f"https://rest.ensembl.org/sequence/region/human/{chrom_bare}:{abs_s}..{abs_e}:1?content-type=text/plain"
+        try:
+            req = urllib.request.Request(seq_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                seq = r.read().decode("utf-8").strip().upper()
+        except Exception:
+            seq = ""
+
+        exons = get_json(
+            f"https://rest.ensembl.org/overlap/region/human/{chrom_bare}:{abs_s}..{abs_e}?feature=exon;content-type=application/json"
+        )
+        regs = get_json(
+            f"https://rest.ensembl.org/overlap/region/human/{chrom_bare}:{abs_s}..{abs_e}?feature=regulatory;content-type=application/json"
+        )
+        if isinstance(exons, list) and len(exons) > 0:
+            continue
+
+        in_reg = isinstance(regs, list) and len(regs) > 0
+        avg_p, max_p, ccre = ucsc_check_safe(chrom_ucsc, abs_s, abs_e)
+        is_blind = (not in_reg and ccre == 0)
+        var_total, clin_count, clin_details = (
+            ensembl_variation_check(chrom_bare, abs_s, abs_e) if is_blind else (0, 0, [])
+        )
+        motifs = detect_motifs(seq) if seq else []
+        results.append(
+            {
+                "gene": base_label,
+                "coord": f"{chrom_ucsc}:{abs_s}..{abs_e}",
+                "length": abs_e - abs_s + 1,
+                "ensembl_reg": in_reg,
+                "encode_ccre": ccre,
+                "phylo_avg": round(avg_p, 2),
+                "phylo_max": round(max_p, 2),
+                "var_total": var_total,
+                "clin_count": clin_count,
+                "clin_details": clin_details,
+                "motifs": motifs,
+                "seq": seq,
+                "blindspot": is_blind,
+            }
+        )
+
+    blindspots = [r for r in results if r["blindspot"]]
+    print(f"Geprüfte nicht-kodierende BED-Regionen: {len(results)} | Echte Blind Spots: {len(blindspots)}")
+    for idx, r in enumerate(sorted(blindspots, key=lambda x: (-x["phylo_avg"], -x["length"])), start=1):
+        m_str = ", ".join(r["motifs"]) if r["motifs"] else "keine Standard-Motive"
+        print(f"  BED BLIND SPOT #{idx:2d}: {r['coord']} ({r['length']} bp) | phyloP Ø={r['phylo_avg']} (Max {r['phylo_max']}) | {m_str}")
+
+    out_json = os.path.join(CACHE_DIR, f"{base_label}_blindspots.json")
+    with open(out_json, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2)
+    print(f"Report gespeichert: {out_json}")
+    return results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Blindspot-Bridge für 450-Mio.-Jahre-DNA-Schalter")
-    parser.add_argument("gene", nargs="?", default="FOXP1", help="Menschliches Gen-Symbol (z.B. MEIS2, FOXP1, DACH1)")
+    parser.add_argument("gene", nargs="?", default="MEIS2", help="Menschliches Gen-Symbol (z.B. MEIS2, FOXP1, DACH1)")
     parser.add_argument("--k", type=int, default=18, help="k-mer-Länge (Standard: 18)")
     parser.add_argument("--flank", type=int, default=10000, help="Flanke in bp (Standard: 10000)")
+    parser.add_argument("--bed", type=str, default=None, help="Optional: BED-Datei aus CNEFinder/bedtools importieren")
+    parser.add_argument("--label", type=str, default=None, help="Optionales Label für den BED-Import im Explorer")
     args = parser.parse_args()
-    run_bridge(args.gene.upper(), k=args.k, flank=args.flank)
+    if args.bed:
+        score_bed_file(args.bed, label=args.label)
+    else:
+        run_bridge(args.gene.upper(), k=args.k, flank=args.flank)
 
 
 if __name__ == "__main__":

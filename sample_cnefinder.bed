@@ -1,0 +1,4 @@
+# Beispiel-BED-Datei (Format wie aus CNEFinder oder bedtools)
+chr15	37037621	37037746	MEIS2_125bp_cluster
+chr13	71727119	71727282	DACH1_163bp_block
+chr11	31798022	31798042	PAX6_ENSR11_C5678_control

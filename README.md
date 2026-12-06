@@ -12,9 +12,16 @@ Nimmt ein beliebiges menschliches Gen-Symbol und kreuzt automatisch:
 
 ### Schnellstart
 ```bash
-pip install matplotlib numpy
+pip install -r requirements.txt
 python blindspot_bridge.py MEIS2
 ```
+
+### Verknüpfung mit `CNEFinder` / `bedtools` (BED-Import)
+Ausgaben aus `CNEFinder` (`lorrainea/CNEFinder`) oder `bedtools` lassen sich direkt als `.bed`-Datei einspeisen und automatisch auf `Ensembl=0`, `ENCODE cCRE=0`, `phyloP100way`, `ClinVar` und Motive prüfen:
+```bash
+python blindspot_bridge.py --bed sample_cnefinder.bed --label CNEFINDER_DEMO
+```
+Alle Ergebnisse erscheinen danach direkt im lokalen **Blindspot-Explorer** (`python bridge_server.py` $\rightarrow$ `http://localhost:8766`).
 
 ## Dokumentierte Funde
 Siehe [Forschungsdossier_MEIS2_und_450M_Kerne.md](Forschungsdossier_MEIS2_und_450M_Kerne.md):
