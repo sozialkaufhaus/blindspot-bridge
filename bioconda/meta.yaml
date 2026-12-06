@@ -1,0 +1,45 @@
+{% set name = "blindspot-bridge" %}
+{% set version = "0.1.0" %}
+
+package:
+  name: {{ name|lower }}
+  version: {{ version }}
+
+source:
+  url: https://github.com/sozialkaufhaus/blindspot-bridge/archive/refs/tags/v{{ version }}.tar.gz
+  sha256: 1af345e6537923074392dea2d2a6fadb5de4f8810628fbee0ae88bf5f5f7cdfb
+
+build:
+  number: 0
+  noarch: python
+  entry_points:
+    - blindspot-bridge = blindspot_bridge:main
+  script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv
+
+requirements:
+  host:
+    - python >=3.9
+    - pip
+    - setuptools >=61.0
+  run:
+    - python >=3.9
+    - numpy
+    - matplotlib-base
+
+test:
+  imports:
+    - blindspot_bridge
+  commands:
+    - blindspot-bridge --help
+
+about:
+  home: https://github.com/sozialkaufhaus/blindspot-bridge
+  license: MIT
+  license_family: MIT
+  license_file: LICENSE
+  summary: Lightweight comparative genomics and regulatory annotation bridge via Ensembl and UCSC REST APIs
+  dev_url: https://github.com/sozialkaufhaus/blindspot-bridge
+
+extra:
+  recipe-maintainers:
+    - sozialkaufhaus
