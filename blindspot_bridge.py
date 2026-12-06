@@ -321,15 +321,67 @@ def score_bed_file(bed_path: str, label: str | None = None) -> list[dict]:
     return results
 
 
+def extract_encode_region(region_str: str) -> dict:
+    """Lädt für eine beliebige hg38-Region (z. B. chr8:79254007-79386806) alle
+    ENCODE-cCRE-, DNase-, ChIP-seq-TF-Spuren (JUND, POLR2A, RCOR1, ...) sowie
+    Ensembl-Regulatory-Einträge per REST-API – ohne Gigabyte-Downloads.
+    """
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    clean = region_str.replace("..", "-").replace(",", "").strip()
+    chrom_part, coords = clean.split(":")
+    chrom_bare = chrom_part.replace("chr", "")
+    chrom_ucsc = f"chr{chrom_bare}"
+    s_str, e_str = coords.split("-")
+    s, e = int(s_str), int(e_str)
+
+    tracks = {}
+    for track in ("encodeCcreCombined", "wgEncodeRegDnaseClustered", "encRegTfbsClustered"):
+        url = f"https://api.genome.ucsc.edu/getData/track?genome=hg38;track={track};chrom={chrom_ucsc};start={s};end={e}"
+        d = get_json(url)
+        tracks[track] = d.get(track, []) if isinstance(d, dict) else []
+
+    ens_reg = get_json(
+        f"https://rest.ensembl.org/overlap/region/human/{chrom_bare}:{s}..{e}?feature=regulatory;content-type=application/json"
+    )
+    if not isinstance(ens_reg, list):
+        ens_reg = []
+
+    tfs = sorted({str(it.get("name", "")) for it in tracks["encRegTfbsClustered"] if it.get("name")})
+    print(f"=== ENCODE & Regulator Region-Extract: {chrom_ucsc}:{s}-{e} ===")
+    print(f"  ENCODE cCREs (encodeCcreCombined):       {len(tracks['encodeCcreCombined'])} Treffer")
+    print(f"  ENCODE DNase (wgEncodeRegDnaseClustered): {len(tracks['wgEncodeRegDnaseClustered'])} Treffer")
+    print(f"  ENCODE ChIP-seq TFs (encRegTfbsClustered):{len(tracks['encRegTfbsClustered'])} Treffer ({len(tfs)} Faktoren)")
+    if tfs:
+        print(f"    Faktoren (Auswahl): {', '.join(tfs[:18])}{'…' if len(tfs) > 18 else ''}")
+    print(f"  Ensembl Regulatory:                      {len(ens_reg)} Treffer")
+
+    safe_name = f"{chrom_ucsc}_{s}_{e}_encode_region.json"
+    out_path = os.path.join(CACHE_DIR, safe_name)
+    payload = {
+        "region": f"{chrom_ucsc}:{s}-{e}",
+        "encodeCcreCombined": tracks["encodeCcreCombined"],
+        "wgEncodeRegDnaseClustered": tracks["wgEncodeRegDnaseClustered"],
+        "encRegTfbsClustered": tracks["encRegTfbsClustered"],
+        "ensembl_regulatory": ens_reg,
+    }
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    print(f"Gespeichert: {out_path}")
+    return payload
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Blindspot-Bridge für 450-Mio.-Jahre-DNA-Schalter")
+    parser = argparse.ArgumentParser(description="Blindspot-Bridge für 450-Mio.-Jahre-DNA-Schalter & ENCODE-Region-Extract")
     parser.add_argument("gene", nargs="?", default="MEIS2", help="Menschliches Gen-Symbol (z.B. MEIS2, FOXP1, DACH1)")
     parser.add_argument("--k", type=int, default=18, help="k-mer-Länge (Standard: 18)")
     parser.add_argument("--flank", type=int, default=10000, help="Flanke in bp (Standard: 10000)")
     parser.add_argument("--bed", type=str, default=None, help="Optional: BED-Datei aus CNEFinder/bedtools importieren")
     parser.add_argument("--label", type=str, default=None, help="Optionales Label für den BED-Import im Explorer")
+    parser.add_argument("--region", type=str, default=None, help="Optional: hg38-Region für ENCODE cCRE/DNase/ChIP-seq-Extract (z.B. chr8:79254007-79386806)")
     args = parser.parse_args()
-    if args.bed:
+    if args.region:
+        extract_encode_region(args.region)
+    elif args.bed:
         score_bed_file(args.bed, label=args.label)
     else:
         run_bridge(args.gene.upper(), k=args.k, flank=args.flank)
