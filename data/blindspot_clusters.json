@@ -420,6 +420,27 @@
     "vista_tissues": ""
   },
   {
+    "gene": "BHLHE22",
+    "cluster_coord": "chr8:64584730..64584807",
+    "chrom": "chr8",
+    "start_1based": 64584730,
+    "end_1based": 64584807,
+    "span_bp": 78,
+    "core_count": 2,
+    "total_conserved_bp": 49,
+    "aperiodicity_min": 0.562,
+    "inter_core_pairs": 1,
+    "helix_phased_pairs": 1,
+    "phylo_avg_weighted": 6.5,
+    "phylo_max": 9.57,
+    "clin_count": 0,
+    "motifs": "HOX-Kern (ATTA/TAAT)",
+    "vista_status": "UNCHECKED",
+    "vista_element_id": "",
+    "vista_coord_hg38": "",
+    "vista_tissues": ""
+  },
+  {
     "gene": "DACH1",
     "cluster_coord": "chr13:71717333..71717384",
     "chrom": "chr13",

@@ -11,10 +11,10 @@
 
 `blindspot-bridge` combines fast 2-bit sequence matching across vertebrate genomes (Human, Mouse, Chicken, Zebrafish) with automated regulatory cross-checks (`Ensembl Regulatory`, `ENCODE cCRE`, `RepeatMasker`, `UCSC phyloP100way`, `ClinVar`, `GeneHancer Double Elite`, `ENCODE DNaseClustered`, `ENCODE TFBS ChIP`, and `VISTA Enhancer Browser`).
 
-Across **55 human genes** in the expanded curated catalog ([`data/`](data/)), the pipeline identified:
-- **261** ultra-conserved non-coding islands (`>= 18 bp`, `Exons = 0`),
-- **121** clean high-conservation regulatory **blindspots** (`Ensembl Regulatory = false`, `ENCODE cCRE = 0`, `aperiodicity >= 0.30`, `phyloP >= 5.0`; 8 low-complexity or low-`phyloP` outliers filtered, including the 2 weak `FOXG1` `±250 kb` hits `phyloP = 0.09–0.37`),
-- **61** clustered blindspot loci (`<= 500 bp` gap), including newly discovered clusters in **`SOX5`** (`chr12:23810475..23810532`, `57 bp`, `phyloP 7.14`, `DLX/HOX + MEIS`), **`BCL11B`** (`chr14:99199179..99199331`, `49 bp`, `phyloP 6.84`), **`ASCL1`** (`chr12:102951995..102952219`, `39 bp`, `phyloP 7.07`, `DLX/HOX`), and **`MEF2C`** (`chr5:88815264..88815283`, `20 bp`, `phyloP 6.94`, `MEIS`).
+Across **65 human genes** in the expanded curated catalog ([`data/`](data/)), the pipeline identified:
+- **276** conserved non-coding islands (`>= 18 bp`, `Exons = 0`),
+- **123** clean high-conservation regulatory **blindspots** (`Ensembl Regulatory = false`, `ENCODE cCRE = 0`, `aperiodicity >= 0.30`, `phyloP >= 5.0`; 10 low-complexity or low-`phyloP` outliers filtered, including the weak `FOXG1` `0.09–0.37`, `LHX5` `4.29`, and `ETV5` `3.93` hits),
+- **62** clustered blindspot loci (`<= 500 bp` gap), including newly discovered clusters in **`SOX5`** (`chr12:23810475..23810532`, `57 bp`, `phyloP 7.14`, `DLX/HOX + MEIS`), **`BHLHE22`** (`chr8:64584730..64584807`, `49 bp`, `phyloP 6.50`, `HOX-Kern`), **`BCL11B`** (`chr14:99199179..99199331`, `49 bp`, `phyloP 6.84`), **`ASCL1`** (`chr12:102951995..102952219`, `39 bp`, `phyloP 7.07`, `DLX/HOX`), and **`MEF2C`** (`chr5:88815264..88815283`, `20 bp`, `phyloP 6.94`, `MEIS`).
 
 *(Note: Sequence-rule & ClinVar summary statistics below were measured on the 39-gene / 114-blindspot core set prior to adding the final 10-gene TF batch.)*
 
