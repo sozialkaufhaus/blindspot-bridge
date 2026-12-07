@@ -564,6 +564,7 @@ def sieve_and_score(
     genome: str = "hg38",
     k: int = 18,
     exclude_fastas: list[str] | None = None,
+    spaced: bool = False,
 ) -> list[dict]:
     """Startet den 3-Stufen-Trichter (sieve) und bewertet die Kandidaten direkt."""
     from .sieve import sieve_fastas
@@ -571,7 +572,7 @@ def sieve_and_score(
     os.makedirs(CACHE_DIR, exist_ok=True)
     bed_out = os.path.join(CACHE_DIR, f"{(label or 'SIEVE').upper()}_sieve.bed")
     out_bed, candidates = sieve_fastas(
-        target_fasta, ref_fastas, out_bed=bed_out, k=k, exclude_fastas=exclude_fastas
+        target_fasta, ref_fastas, out_bed=bed_out, k=k, exclude_fastas=exclude_fastas, spaced=spaced
     )
     if not candidates:
         print("Keine komplexen Multi-Spezies-Kandidaten im Trichter gefunden.")
@@ -591,6 +592,7 @@ def main() -> None:
     parser.add_argument("--sieve-fastas", type=str, default=None, help="Optional: Ziel-FASTA (.fa/.fa.gz) für den 3-Stufen-Minimizer-Trichter")
     parser.add_argument("--refs", nargs="+", default=None, help="Vergleichs-FASTAs (Schnittmenge) für --sieve-fastas")
     parser.add_argument("--exclude-refs", nargs="+", default=None, help="Ausschluss-FASTAs (Mengendifferenz / Linien-Verlust) für --sieve-fastas")
+    parser.add_argument("--spaced", action="store_true", help="Unschärfe-Modus für --sieve-fastas (2-Bit-Spaced-Seeds + Gauß-Dichte)")
     parser.add_argument("--min-species", type=int, default=3, help="Minimale Wirbeltier-Artenzahl für Gen-Scan (Standard: 3, Fallback ohne Zebrafisch)")
     args = parser.parse_args()
     if args.sieve_fastas:
@@ -603,6 +605,7 @@ def main() -> None:
             genome=args.genome,
             k=args.k,
             exclude_fastas=args.exclude_refs,
+            spaced=args.spaced,
         )
     elif args.region:
         extract_encode_region(args.region, genome=args.genome)

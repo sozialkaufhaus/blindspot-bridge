@@ -82,8 +82,28 @@ def _kmer_hash(val: int, mask: int) -> int:
     return (x ^ (x >> 31)) & mask
 
 
-def extract_canonical_minimizers(seq: str, k: int = 18, w: int = 8) -> dict[int, list[int]]:
-    """Extrahiert kanonische 2-Bit-Minimizer (Hash -> Liste von 0-basierten Startpositionen)."""
+DEFAULT_SPACED_PATTERN = "1110110110110111"  # Symmetrische 16-bp-Maske (12 Treffer = 75 % Ähnlichkeit)
+
+
+def spaced_mask_from_pattern(pattern: str) -> int:
+    """Wandelt ein Bitmuster aus '1' (exakt) und '0' (Don't-Care) in eine 2-Bit-Maske um."""
+    mask = 0
+    for ch in pattern:
+        mask = (mask << 2) | (0b11 if ch == "1" else 0b00)
+    return mask
+
+
+def gaussian_cluster_score(hit_starts: list[int], center: float, sigma: float = 25.0) -> float:
+    """Gauß-geglättete Ankerdichte exp(-d^2 / (2*sigma^2)) um ein Cluster-Zentrum."""
+    cutoff = 3.0 * sigma
+    denom = 2.0 * sigma * sigma
+    return sum(math.exp(-((p - center) ** 2) / denom) for p in hit_starts if abs(p - center) <= cutoff)
+
+
+def extract_canonical_minimizers(
+    seq: str, k: int = 18, w: int = 8, spaced_mask: int | None = None
+) -> dict[int, list[int]]:
+    """Extrahiert kanonische 2-Bit-Minimizer (optional mit 2-Bit-Spaced-Seed-Maske)."""
     if len(seq) < k:
         return {}
     mask = (1 << (2 * k)) - 1
@@ -111,7 +131,9 @@ def extract_canonical_minimizers(seq: str, k: int = 18, w: int = 8) -> dict[int,
             continue
 
         pos = i - k + 1
-        canon = fwd if fwd < rev else rev
+        f_val = (fwd & spaced_mask) if spaced_mask is not None else fwd
+        r_val = (rev & spaced_mask) if spaced_mask is not None else rev
+        canon = f_val if f_val < r_val else r_val
         h = _kmer_hash(canon, 0xFFFFFFFFFFFFFFFF)
 
         while window and window[-1][0] >= h:
@@ -128,11 +150,13 @@ def extract_canonical_minimizers(seq: str, k: int = 18, w: int = 8) -> dict[int,
     return minimizers
 
 
-def extract_ref_hash_set(fasta_path: str, k: int = 18, w: int = 8) -> set[int]:
+def extract_ref_hash_set(
+    fasta_path: str, k: int = 18, w: int = 8, spaced_mask: int | None = None
+) -> set[int]:
     """Sammelt alle kanonischen 2-Bit-Minimizer-Hashes einer Referenz-FASTA."""
     hashes: set[int] = set()
     for _name, seq in iter_fasta_records(fasta_path):
-        hashes.update(extract_canonical_minimizers(seq, k=k, w=w).keys())
+        hashes.update(extract_canonical_minimizers(seq, k=k, w=w, spaced_mask=spaced_mask).keys())
     return hashes
 
 
@@ -145,42 +169,49 @@ def sieve_fastas(
     min_entropy: float = 1.65,
     max_gap: int = 5,
     exclude_fastas: list[str] | None = None,
+    spaced: bool = False,
+    spaced_pattern: str = DEFAULT_SPACED_PATTERN,
+    sigma: float = 25.0,
 ) -> tuple[str, list[dict]]:
-    """Führt den 3-Stufen-Trichter aus (Schnittmenge über ref_fastas minus exclude_fastas)."""
+    """Führt den 3-Stufen-Trichter aus (exakt oder mit 2-Bit-Spaced-Seeds + Gauß-Dichte)."""
     refs = list(ref_fastas or [])
     excludes = list(exclude_fastas or [])
     if not refs and not excludes:
         raise ValueError("Mindestens eine Vergleichs-FASTA (--refs oder --exclude-refs) erforderlich.")
 
+    spaced_mask = spaced_mask_from_pattern(spaced_pattern) if spaced else None
+    k_eff = len(spaced_pattern) if spaced else k
+    gap_eff = max(max_gap, 20) if spaced else max_gap
+
     keep_hashes: set[int] | None = None
     if refs:
-        keep_hashes = extract_ref_hash_set(refs[0], k=k, w=w)
+        keep_hashes = extract_ref_hash_set(refs[0], k=k_eff, w=w, spaced_mask=spaced_mask)
         for ref in refs[1:]:
-            keep_hashes &= extract_ref_hash_set(ref, k=k, w=w)
+            keep_hashes &= extract_ref_hash_set(ref, k=k_eff, w=w, spaced_mask=spaced_mask)
 
     exclude_hashes: set[int] = set()
     for ex in excludes:
-        exclude_hashes |= extract_ref_hash_set(ex, k=k, w=w)
+        exclude_hashes |= extract_ref_hash_set(ex, k=k_eff, w=w, spaced_mask=spaced_mask)
     if keep_hashes is not None:
         keep_hashes -= exclude_hashes
 
     candidates: list[dict] = []
     for chrom, seq in iter_fasta_records(target_fasta):
-        mins = extract_canonical_minimizers(seq, k=k, w=w)
+        mins = extract_canonical_minimizers(seq, k=k_eff, w=w, spaced_mask=spaced_mask)
         matched_hashes = (set(mins.keys()) & keep_hashes) if keep_hashes is not None else (set(mins.keys()) - exclude_hashes)
         hit_starts = sorted({pos for h in matched_hashes for pos in mins[h]})
         if not hit_starts:
             continue
 
         # Überlappende/nahe Anker zu Inseln verschmelzen
-        cur_s, cur_e = hit_starts[0], hit_starts[0] + k
+        cur_s, cur_e = hit_starts[0], hit_starts[0] + k_eff
         spans: list[tuple[int, int]] = []
         for p in hit_starts[1:]:
-            if p <= cur_e + max_gap:
-                cur_e = max(cur_e, p + k)
+            if p <= cur_e + gap_eff:
+                cur_e = max(cur_e, p + k_eff)
             else:
                 spans.append((cur_s, cur_e))
-                cur_s, cur_e = p, p + k
+                cur_s, cur_e = p, p + k_eff
         spans.append((cur_s, cur_e))
 
         for s, e in spans:
@@ -188,6 +219,7 @@ def sieve_fastas(
             ent = shannon_entropy(sub)
             if ent < min_entropy:
                 continue
+            g_score = gaussian_cluster_score(hit_starts, 0.5 * (s + e), sigma=sigma)
             pal = has_2bit_palindrome(sub, min_len=6)
             motifs = [m for m, (f, r) in DEV_MOTIFS.items() if f in sub or r in sub]
             candidates.append(
@@ -197,6 +229,7 @@ def sieve_fastas(
                     "end": e,
                     "length": e - s,
                     "entropy": round(ent, 3),
+                    "gaussian_score": round(g_score, 3),
                     "palindrome": pal,
                     "motifs": motifs,
                 }
@@ -205,9 +238,9 @@ def sieve_fastas(
     with open(out_bed, "w", encoding="utf-8") as bf:
         for idx, c in enumerate(candidates, start=1):
             score = min(1000, int(round(c["entropy"] * 500)))
-            bf.write(f"{c['chrom']}\t{c['start']}\t{c['end']}\tSIEVE_{idx}_H{c['entropy']}\t{score}\t.\n")
+            bf.write(f"{c['chrom']}\t{c['start']}\t{c['end']}\tSIEVE_{idx}_H{c['entropy']}_G{c['gaussian_score']}\t{score}\t.\n")
 
-    mode_info = f"keep={len(refs)} / exclude={len(excludes)}"
+    mode_info = f"keep={len(refs)} / exclude={len(excludes)}, spaced={spaced}"
     print(
         f"3-Stufen-Trichter ({mode_info}): {len(candidates)} komplexe Kandidaten "
         f"(H >= {min_entropy}) -> {out_bed}"
@@ -216,7 +249,7 @@ def sieve_fastas(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="3-Stufen-Trichter: Multi-Spezies 2-Bit-Minimizer + Entropie-/Differenzfilter")
+    parser = argparse.ArgumentParser(description="3-Stufen-Trichter: Multi-Spezies 2-Bit-Minimizer + Entropie-/Unschärfefilter")
     parser.add_argument("--target", required=True, help="Ziel-FASTA (.fa / .fa.gz)")
     parser.add_argument("--refs", nargs="+", default=None, help="Arten, in denen der Kern vorkommen muss (Schnittmenge)")
     parser.add_argument("--exclude-refs", nargs="+", default=None, help="Arten, in denen der Kern FEHLEN muss (Mengendifferenz / Verlust-Modus)")
@@ -224,6 +257,7 @@ def main() -> None:
     parser.add_argument("--k", type=int, default=18, help="k-mer-Länge (Standard: 18)")
     parser.add_argument("--w", type=int, default=8, help="Minimizer-Fenster (Standard: 8)")
     parser.add_argument("--min-entropy", type=float, default=1.65, help="Minimale Shannon-Entropie (Standard: 1.65)")
+    parser.add_argument("--spaced", action="store_true", help="Unschärfe-Modus: 2-Bit-Spaced-Seeds (75%% Toleranz) + Gauß-Dichte")
     args = parser.parse_args()
     if not args.refs and not args.exclude_refs:
         parser.error("Mindestens --refs oder --exclude-refs erforderlich.")
@@ -235,6 +269,7 @@ def main() -> None:
         w=args.w,
         min_entropy=args.min_entropy,
         exclude_fastas=args.exclude_refs,
+        spaced=args.spaced,
     )
 
 

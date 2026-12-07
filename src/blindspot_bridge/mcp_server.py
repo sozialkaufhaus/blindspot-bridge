@@ -127,6 +127,7 @@ TOOLS = [
                 "exclude_fastas": {"type": "array", "items": {"type": "string"}, "description": "Optional FASTAs where anchors must be absent (lineage loss)"},
                 "k": {"type": "integer", "default": 18, "description": "k-mer length (default 18)"},
                 "min_entropy": {"type": "number", "default": 1.65, "description": "Minimum Shannon entropy (default 1.65)"},
+                "spaced": {"type": "boolean", "default": False, "description": "Enable 2-bit spaced seeds (75% tolerance) + Gaussian cluster density"},
             },
             "required": ["target_fasta"],
         },
@@ -379,6 +380,7 @@ def _call_tool(name: str, args: dict) -> dict:
                 out_bed=out_bed,
                 k=int(args.get("k", 18)),
                 min_entropy=float(args.get("min_entropy", 1.65)),
+                spaced=bool(args.get("spaced", False)),
             )
             res = {
                 "out_bed": bed_path,

@@ -98,3 +98,25 @@ def test_lineage_loss_exclude_refs_mode(tmp_path):
     assert len(candidates) == 1
     assert candidates[0]["start"] < 35
     assert "SOX/TCF (CTTTGTT)" in candidates[0]["motifs"] or "MEIS (TGACAG)" in candidates[0]["motifs"]
+
+
+def test_spaced_seed_and_gaussian_density(tmp_path):
+    """Verify 2-bit spaced seeds catch mutated (~75% identity) enhancers missed by exact k-mers."""
+    # Mutate exact don't-care positions (indices 3, 6, 9, 12 of DEFAULT_SPACED_PATTERN '1110110110110111')
+    target_core = "TGACAGATTAATGCCATTAA"
+    # Mutate ONLY indices 3, 6, 9, 12 inside the first 16 bases: C->T, A->C, A->G, G->A
+    mutated_core = "TGATAGCTTGATACCATTAA"
+
+    t_fa = tmp_path / "target.fa"
+    r_fa = tmp_path / "ref.fa"
+    t_fa.write_text(f">chr15\nAAAA{target_core}TTTT\n", encoding="utf-8")
+    r_fa.write_text(f">chr1\nGGGG{mutated_core}CCCC\n", encoding="utf-8")
+
+    # Exact mode (k=16) finds 0 hits due to the 4 point mutations
+    _b1, exact_cands = sieve_fastas(str(t_fa), [str(r_fa)], out_bed=str(tmp_path / "exact.bed"), k=16, w=1, spaced=False)
+    assert exact_cands == []
+
+    # Spaced mode (75% tolerance) catches the mutated enhancer + computes Gaussian density
+    _b2, spaced_cands = sieve_fastas(str(t_fa), [str(r_fa)], out_bed=str(tmp_path / "spaced.bed"), w=1, spaced=True)
+    assert len(spaced_cands) == 1
+    assert spaced_cands[0]["gaussian_score"] > 0.9
