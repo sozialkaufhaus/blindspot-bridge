@@ -13,8 +13,8 @@ import json
 import os
 import urllib.request
 
-from pax6_discovery_scan import is_low_complexity
-from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from .pax6_discovery_scan import is_low_complexity
+from .primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
 
 CACHE_DIR = "nuclear_cache"
 

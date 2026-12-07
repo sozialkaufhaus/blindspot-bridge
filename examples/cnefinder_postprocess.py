@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 
-from blindspot_bridge import score_bed_file
+from blindspot_bridge.bridge import score_bed_file
 
 
 def export_tsv(results: list[dict], out_path: str) -> None:

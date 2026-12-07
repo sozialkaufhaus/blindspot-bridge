@@ -18,7 +18,7 @@ blindspot-bridge --region chr8:79254007-79386806 --genome hg38
 blindspot-bridge --bed sample_cnefinder.bed --label CNEFINDER_DEMO --genome hg38
 
 # 4. Launch the local Web UI (http://localhost:8766) or stdio MCP server
-python bridge_server.py
+blindspot-web
 blindspot-mcp
 ```
 
@@ -48,10 +48,10 @@ python blindspot_bridge.py --bed sample_cnefinder.bed --label CNEFINDER_DEMO
 Alle Ergebnisse erscheinen danach direkt im lokalen **Blindspot-Explorer** (`python bridge_server.py` $\rightarrow$ `http://localhost:8766`).
 
 ## Dokumentierte Funde
-Siehe [Forschungsdossier_MEIS2_und_450M_Kerne.md](Forschungsdossier_MEIS2_und_450M_Kerne.md):
+Siehe [docs/Forschungsdossier_MEIS2_und_450M_Kerne.md](docs/Forschungsdossier_MEIS2_und_450M_Kerne.md):
 - **3 komplett unmarkierte `MEIS2`-Intron-Kerne** (`chr15:37037622..37037649`, `chr15:37087450..37087467`, `chr15:37037729..37037746`) mit `phyloP100way` zwischen `7,49` und `9,96`, die in **Ensembl Regulatory (`0`)**, **ENCODE cCREs (`0`)** und **VISTA Enhancer Browser (`0`)** noch nicht erfasst sind.
-- Weitere Skripte im Projekt: `primate_mt_study.py`, `deep_vertebrate_hoxa.py`, `pax6_discovery_scan.py`, `uncharted_meis2_scan.py`, `deep_meis2_fossils.py`, `deep_600m_meis2.py`, `multi_gene_blindspot_scan.py`, sowie die interaktiven Visualisierungen (`index.html`, `torus_3d.html`, `hoxa_circuit_sim.html`).
 
 ## Background & Formal Proofs
 - **Formal Verification (Lean 4):** [`proofs/BlindspotCore.lean`](proofs/BlindspotCore.lean)
-- **Mathematical Origin:** [`docs/ORIGIN_AND_MATHEMATICS.md`](docs/ORIGIN_AND_MATHEMATICS.md) — explains how the 4-state encoding, number-sieve cascade, and symmetry analysis translate into the 2-bit comparative genomics pipeline.
+- **Mathematical Origin:** [`docs/ORIGIN_AND_MATHEMATICS.md`](docs/ORIGIN_AND_MATHEMATICS.md)
+- **Theory & 4D Geometry Repo:** [`sozialkaufhaus/4state-nature-geometry`](https://github.com/sozialkaufhaus/4state-nature-geometry) — separates the mathematical-philosophical scripts, 4D torus visualizations, and manifests from this bioinformatics tool.

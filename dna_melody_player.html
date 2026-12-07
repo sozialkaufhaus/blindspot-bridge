@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNA-Melodie-Player — 450-Mio.-Jahre-Gene hören</title>
+  <style>
+    :root { --bg:#0b0f17; --panel:#131a26; --border:#233047; --text:#e6edf7; --muted:#8b9bb4; --accent:#38bdf8; --ok:#10b981; --hot:#f43f5e; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+    header { padding:16px 24px; background:#0e1420; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between; align-items:center; }
+    h1 { margin:0; font-size:1.2rem; }
+    .sub { font-size:0.84rem; color:var(--muted); }
+    main { max-width:1180px; margin:0 auto; padding:20px 24px 40px; }
+    .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    select, input[type=range], button { background:#1e293b; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 12px; font-size:0.86rem; cursor:pointer; }
+    button.primary { background:#0284c7; border-color:#38bdf8; font-weight:600; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
+    .row-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+    .badge { padding:2px 8px; border-radius:999px; font-size:0.74rem; font-weight:600; background:rgba(56,189,248,0.16); color:#7dd3fc; }
+    .badge-hot { background:rgba(244,63,94,0.2); color:#fda4af; }
+    .seq-roll { display:flex; flex-wrap:wrap; gap:3px; font-family:ui-monospace,monospace; font-size:0.82rem; }
+    .base { padding:3px 5px; border-radius:4px; background:#0b0f17; border:1px solid var(--border); transition:transform 0.08s, background 0.08s; }
+    .base.A { color:#38bdf8; }
+    .base.C { color:#10b981; }
+    .base.G { color:#f59e0b; }
+    .base.T { color:#f43f5e; }
+    .base.active { background:#38bdf8; color:#0b0f17; transform:scale(1.25); font-weight:800; }
+    .bridge-grid { display:grid; grid-template-columns:220px 1fr 1fr; gap:14px; align-items:center; }
+    @media (max-width:850px) { .bridge-grid { grid-template-columns:1fr; } }
+    .compass-node { fill:#0b0f17; stroke:#334155; stroke-width:2; transition:all 0.08s; }
+    .compass-node.active { fill:#38bdf8; stroke:#e0f2fe; }
+    .compass-txt { fill:#e6edf7; font-size:11px; font-family:ui-monospace,monospace; font-weight:700; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+    .compass-txt.active { fill:#0b0f17; }
+    .seq-grid { display:grid; grid-template-columns:92px repeat(16, minmax(0, 1fr)); gap:4px; align-items:center; margin-top:6px; }
+    .step-btn { height:28px; border-radius:5px; border:1px solid var(--border); background:#0b0f17; color:#94a3b8; font-family:ui-monospace,monospace; font-size:0.76rem; font-weight:700; cursor:pointer; padding:0; }
+    .step-btn.on { background:#0284c7; color:#fff; border-color:#38bdf8; }
+    .step-btn.on-bass { background:#059669; color:#fff; border-color:#10b981; }
+    .step-btn.on-kick { background:#e11d48; color:#fff; border-color:#f43f5e; }
+    .step-btn.on-snare { background:#d97706; color:#fff; border-color:#f59e0b; }
+    .step-btn.on-hat { background:#475569; color:#fff; border-color:#94a3b8; }
+    .step-btn.playhead { outline:2px solid #facc15; transform:scale(1.08); }
+    .kit-bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>DNA-Melodie-Player (4-Zustands-Tonleiter)</h1>
+      <div class="sub">Die musikalischsten 450-Mio.-Jahre-Blindspots + deine Sequenz</div>
+    </div>
+    <div class="controls">
+      <label class="sub">Style:
+        <select id="styleSelect">
+          <option value="minimal" selected>Minimal Techno (4/4 + 3er-Codon-Poly)</option>
+          <option value="acid">Acid Techno (303 Accent/Slide)</option>
+          <option value="melodic">Melodic Techno (Chords + Arp)</option>
+          <option value="dubstep">Dubstep (Half-Time + Wobble-Bass)</option>
+          <option value="breakbeat">Breakbeat / Jungle (Amen-Synkopen)</option>
+          <option value="dnb">Drum &amp; Bass (Liquid Reese)</option>
+        </select>
+      </label>
+      <label class="sub">Skala:
+        <select id="scaleSelect">
+          <option value="minor7" selected>Moll-7 (Techno Club)</option>
+          <option value="phrygian">Phrygisch (Dark Techno)</option>
+          <option value="dorian">Dorisch (Melodic)</option>
+          <option value="pentatonic">Pentatonik (Offen)</option>
+        </select>
+      </label>
+      <label class="sub">Key:
+        <select id="rootSelect">
+          <option value="43.65" selected>F1 (Techno Sub)</option>
+          <option value="49.00">G1</option>
+          <option value="55.00">A1</option>
+          <option value="36.71">D1</option>
+          <option value="32.70">C1</option>
+        </select>
+      </label>
+      <label class="sub">Patch:
+        <select id="patchSelect">
+          <option value="moog" selected>Dual-VCO + VCF</option>
+          <option value="acid">Acid 303</option>
+          <option value="buchla">Buchla FM</option>
+          <option value="pad">Deep Pad</option>
+        </select>
+      </label>
+      <label class="sub">Cutoff: <span id="cutVal">1200</span> Hz
+        <input id="cutRange" type="range" min="180" max="4800" value="1200" />
+      </label>
+      <label class="sub">Reso: <span id="resVal">6</span>
+        <input id="resRange" type="range" min="1" max="18" value="6" />
+      </label>
+      <label class="sub">BPM: <span id="bpmVal">132</span>
+        <input id="bpmRange" type="range" min="90" max="165" value="132" />
+      </label>
+      <label class="sub" style="display:flex; align-items:center; gap:4px;"><input id="chkLoop" type="checkbox" checked /> Loop</label>
+      <label class="sub" style="display:flex; align-items:center; gap:4px;"><input id="chkMelody" type="checkbox" checked /> Lead</label>
+      <label class="sub" style="display:flex; align-items:center; gap:4px;"><input id="chkBass" type="checkbox" checked /> Sub-Bass</label>
+      <label class="sub" style="display:flex; align-items:center; gap:4px;"><input id="chkChords" type="checkbox" checked /> Chords</label>
+      <label class="sub" style="display:flex; align-items:center; gap:4px;"><input id="chkDrums" type="checkbox" checked /> Drums</label>
+      <div id="beatLed" style="display:flex; gap:4px; align-items:center; font-family:ui-monospace,monospace; font-size:0.8rem;">
+        <span class="base" data-b="0">1</span><span class="base" data-b="1">2</span><span class="base" data-b="2">3</span><span class="base" data-b="3">4</span>
+      </div>
+      <button id="btnStop">Stop</button>
+    </div>
+    <div class="controls" style="width:100%; padding-top:8px; border-top:1px solid var(--border); gap:12px;">
+      <label class="sub">Phrase:
+        <select id="phraseSelect">
+          <option value="song" selected>4-Takt Song (A–A'–B–A + Akkorde)</option>
+          <option value="16">16-Step Motiv (Ohrwurm)</option>
+          <option value="32">32-Step Phrase (2 Takte)</option>
+          <option value="full">Ganze DNA-Sequenz</option>
+        </select>
+      </label>
+      <label class="sub">Offset: <span id="offVal">0</span> <input id="offRange" type="range" min="0" max="128" step="4" value="0" style="width:65px;" /></label>
+      <label class="sub">Dichte: <span id="densVal">45</span>% <input id="densRange" type="range" min="15" max="100" value="45" style="width:75px;" /></label>
+      <label class="sub" style="display:flex; align-items:center; gap:4px;"><input id="chkArrange" type="checkbox" checked /> Auto-Arrange (Intro/Drop/Break)</label>
+      <label class="sub">Detune: <span id="detVal">4</span> ct <input id="detRange" type="range" min="0" max="25" value="4" style="width:80px;" /></label>
+      <label class="sub">Env Decay: <span id="decVal">100</span>% <input id="decRange" type="range" min="30" max="220" value="100" style="width:80px;" /></label>
+      <label class="sub">LFO Depth: <span id="lfoVal">35</span>% <input id="lfoRange" type="range" min="0" max="90" value="35" style="width:80px;" /></label>
+      <label class="sub">Delay Zeit: <span id="dlyTVal">280</span> ms <input id="dlyTRange" type="range" min="60" max="600" value="280" style="width:80px;" /></label>
+      <label class="sub">Delay Mix: <span id="dlyMVal">24</span>% <input id="dlyMRange" type="range" min="0" max="70" value="24" style="width:80px;" /></label>
+      <label class="sub">Lead Vol: <span id="vLeadVal">100</span>% <input id="vLeadRange" type="range" min="0" max="150" value="100" style="width:70px;" /></label>
+      <label class="sub">Bass Vol: <span id="vBassVal">100</span>% <input id="vBassRange" type="range" min="0" max="150" value="100" style="width:70px;" /></label>
+      <label class="sub">Chord Vol: <span id="vChordVal">100</span>% <input id="vChordRange" type="range" min="0" max="150" value="100" style="width:70px;" /></label>
+      <label class="sub">Drum Vol: <span id="vDrumVal">100</span>% <input id="vDrumRange" type="range" min="0" max="150" value="100" style="width:70px;" /></label>
+      <input id="customSeq" type="text" placeholder="Eigene DNA (ACGT…)" style="background:#0b0f17; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:5px 10px; width:190px; font-family:ui-monospace,monospace; text-transform:uppercase;" />
+      <button id="btnAddCustom">Eigene DNA testen</button>
+    </div>
+  </header>
+  <main>
+    <div class="card bridge-grid" style="margin-top:0;">
+      <div style="text-align:center;">
+        <svg viewBox="0 0 180 180" width="168" height="168" aria-label="4-Zustands-Kompass">
+          <circle cx="90" cy="90" r="62" fill="none" stroke="#233047" stroke-width="2" stroke-dasharray="4 4" />
+          <line x1="90" y1="28" x2="90" y2="152" stroke="#1e293b" stroke-width="1.5" />
+          <line x1="28" y1="90" x2="152" y2="90" stroke="#1e293b" stroke-width="1.5" />
+          <line id="trajLine" x1="90" y1="90" x2="90" y2="90" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+          <g id="node-A"><circle class="compass-node" cx="90" cy="28" r="21" /><text class="compass-txt" x="90" y="28">A · 00</text></g>
+          <g id="node-C"><circle class="compass-node" cx="152" cy="90" r="21" /><text class="compass-txt" x="152" y="90">C · 01</text></g>
+          <g id="node-G"><circle class="compass-node" cx="90" cy="152" r="21" /><text class="compass-txt" x="90" y="152">G · 10</text></g>
+          <g id="node-T"><circle class="compass-node" cx="28" cy="90" r="21" /><text class="compass-txt" x="28" y="90">T · 11</text></g>
+          <text x="90" y="90" fill="#8b9bb4" font-size="10" text-anchor="middle" dominant-baseline="central">2-Bit-Torus</text>
+        </svg>
+        <div id="liveChem" class="sub" style="margin-top:4px; font-family:ui-monospace,monospace; font-size:0.75rem;">Bereit (2 H-Brücken A=T · 3 H-Brücken G≡C)</div>
+      </div>
+      <div>
+        <strong style="color:#38bdf8;">1. Exakte DNA-Physik &amp; Bauplan</strong>
+        <p class="sub" style="margin:6px 0 0;">
+          <b>Chemie:</b> <code>A/G</code> sind 2-Ring-Purine, <code>C/T</code> 1-Ring-Pyrimidine. <code>G≡C</code> hat <b>3 H-Brücken</b> (stabil), <code>A=T</code> <b>2 H-Brücken</b> (leichter zu öffnen — daher sind <code>ATTAAT</code>-HOX-Schalter AT-reich!).
+        </p>
+        <div id="liveMotif" class="badge" style="margin-top:8px; display:inline-block;">Motiv-Scanner: wartet…</div>
+        <div id="liveForm" class="badge badge-motif" style="margin-top:8px; margin-left:6px; display:inline-block;">Form: A (Thema)</div>
+      </div>
+      <div>
+        <strong style="color:#10b981;">2. Live-Oszilloskop &amp; Song-Bogen</strong>
+        <canvas id="scopeCanvas" width="340" height="72" style="width:100%; height:72px; background:#0b0f17; border:1px solid var(--border); border-radius:8px; margin-top:6px; display:block;"></canvas>
+        <p class="sub" style="margin:6px 0 0;">
+          <b>4-Takt-Form (A–A'–B–A):</b> Bass &amp; Chords wandern durch <code>i → VI → VII → i</code>, während die DNA-Motive darüber eine runde, stimmige Melodie bilden.
+        </p>
+      </div>
+    </div>
+    <div class="card" id="baukastenCard">
+      <div class="row-head">
+        <div>
+          <strong style="color:#f59e0b;">🧩 DNA-Techno-Baukasten (16-Step-Sequencer)</strong>
+          <span id="kitLabel" class="sub">&nbsp;Aktives Pattern: NPAS3</span>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="primary" onclick="playBaukasten()">▶ Baukasten Loop</button>
+          <button onclick="playFullSong5Min()" style="background:#7c3aed; border-color:#a78bfa; font-weight:600;">▶ 5-Min Full Song</button>
+          <button onclick="exportBaukasten(this, 'wav', 30)">⬇ 30s WAV</button>
+          <button onclick="exportBaukasten(this, 'mp3', 30)">⬇ 30s MP3</button>
+          <button onclick="exportBaukasten(this, 'wav', 300)">⬇ 5-Min WAV</button>
+          <button onclick="exportBaukasten(this, 'mp3', 300)" style="background:#0f766e; border-color:#14b8a6;">⬇ 5-Min MP3</button>
+        </div>
+      </div>
+      <div id="stepMatrix"></div>
+      <div class="kit-bar">
+        <span class="sub">DNA-Bausteine einfügen:</span>
+        <button onclick="injectMotif('TGACAG')">+ TGACAG (MEIS)</button>
+        <button onclick="injectMotif('ATTAAT')">+ ATTAAT (HOX)</button>
+        <button onclick="injectMotif('TTTAATTAAA')">+ TTTAATTAAA (Palindrom)</button>
+        <button onclick="injectMotif('GAGGTAACCA')">+ GAGGTAACCA (Hook)</button>
+        <button onclick="reverseCompKit()">⇄ Gegenstrang-Spiegel</button>
+        <button onclick="mutateKit()">🎲 2-Bit-Mutation</button>
+        <button onclick="syncKitFromStyle()">🥁 Drums an Style anpassen</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <script>
+    const MELODIES = [{"gene": "USER_MELODIE", "desc": "Deine eigene Beispiel-Sequenz als Vergleichs-Vorlage.", "coord": "Beispiel-Sequenz", "length": 32, "phylo_avg": 0.0, "motifs": ["Vorlage"], "seq": "GAGGTAACCAATACATTAGACCAACTAATAAC", "music_score": 58.45, "entropy": 1.82, "repeated_4mers": 4, "palindromes_6bp": 0, "max_run": 2}, {"gene": "NPAS3", "desc": "Gehirn-Entwicklungsgen: steuert im Embryo die Bildung neuer Nervenzellen (u. a. im Gedächtniszentrum).", "coord": "chr14:33237500..33237588", "length": 89, "phylo_avg": 7.4, "motifs": ["MEIS (TGACAG)", "DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "TATA-Box (TATAAAA)", "Palindrom(TAATTA,TTATAA,TAATTA)"], "seq": "GAAAAATTGAATGACAGTGAGCAAAACAGCAGTAATTATAAAACTAATTACTAAATGCTGATGATGCCCATAGGCTTTGCATAACTAAA", "music_score": 90.21, "entropy": 1.858, "repeated_4mers": 26, "palindromes_6bp": 3, "max_run": 5}, {"gene": "CNEFINDER_DEMO", "desc": "Echte 450-Mio.-Jahre-Schalter aus den Entwicklungsgenen DACH1 (#2) und MEIS2 (#3).", "coord": "chr13:71727120..71727282", "length": 163, "phylo_avg": 7.83, "motifs": ["MEIS (TGACAG)", "DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "Palindrom(TTTAATTAAA)"], "seq": "TCAGGGTGCCTTTGAGGATATTTAATTAAAATCTAATCCTGCATTCATTAAGGCTCACATAAATTAAGCTGTCATTCATAAGATTTATGGATTCTCATTTGCATATTGCATACAATTCATCAATTACTCAAGTATGAAAGGAGCACATTTCCCTTGGAGCTGC", "music_score": 83.33, "entropy": 1.926, "repeated_4mers": 62, "palindromes_6bp": 1, "max_run": 4}, {"gene": "CNEFINDER_DEMO", "desc": "Echte 450-Mio.-Jahre-Schalter aus den Entwicklungsgenen DACH1 (#2) und MEIS2 (#3).", "coord": "chr15:37037622..37037746", "length": 125, "phylo_avg": 7.29, "motifs": ["DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "Palindrom(ATTAAT)"], "seq": "CTGGCATTAATTGTGCATTAGCAAAAATCATTTACTTTTAACAGTCATAGTTATTTTTTCTTGCCCTCTGGCAAAAATGCCTTGAAAGCCTGCCTGGAGGGCATCTAAATTATGTATCTGAAAAA", "music_score": 80.3, "entropy": 1.934, "repeated_4mers": 39, "palindromes_6bp": 1, "max_run": 6}, {"gene": "DACH1", "desc": "Bauplan-Gen für Augen, Nieren, Gehirn und Arme/Beine im Embryo.", "coord": "chr13:71547038..71547167", "length": 130, "phylo_avg": 8.19, "motifs": ["HOX-Kern (ATTA/TAAT)"], "seq": "GCTCCCAGAGTTGTAATTTTCATAATAACCTCAGACCTTTATTTGGCAGGTTGTTTAGTTTTTTCGTTTGAAGGTTTTCATTAGTCTAATGAGGACTGTGCAAGGGCGAGCAGTCAGCACAATTTACATG", "music_score": 75.56, "entropy": 1.945, "repeated_4mers": 34, "palindromes_6bp": 0, "max_run": 6}, {"gene": "DACH1", "desc": "Bauplan-Gen für Augen, Nieren, Gehirn und Arme/Beine im Embryo.", "coord": "chr13:71546838..71546858", "length": 21, "phylo_avg": 7.09, "motifs": ["HOX-Kern (ATTA/TAAT)"], "seq": "TGTAATGATATGATACATGAT", "music_score": 72.16, "entropy": 1.726, "repeated_4mers": 5, "palindromes_6bp": 0, "max_run": 2}, {"gene": "DACH1", "desc": "Bauplan-Gen für Augen, Nieren, Gehirn und Arme/Beine im Embryo.", "coord": "chr13:71547209..71547272", "length": 64, "phylo_avg": 7.9, "motifs": ["DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "TATA-Box (TATAAAA)", "Palindrom(TTTTATAAAA,CATTAATG)"], "seq": "GGGCTGTGGAAAACATTTTTATAAAATAATCCATTAATGCAGAGGAGTGCAACTAAATTAGTTA", "music_score": 70.08, "entropy": 1.866, "repeated_4mers": 9, "palindromes_6bp": 2, "max_run": 5}, {"gene": "MEIS2", "desc": "Meister-Schalter für Vorderhirn, Augenlinse, Herz, Gesicht und Gliedmaßen.", "coord": "chr15:37057185..37057202", "length": 18, "phylo_avg": 7.89, "motifs": ["DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "Palindrom(AATTAATT,TAATTA)"], "seq": "GGAAAAAGAATTAATTAC", "music_score": 68.09, "entropy": 1.616, "repeated_4mers": 3, "palindromes_6bp": 2, "max_run": 5}, {"gene": "MEIS2", "desc": "Meister-Schalter für Vorderhirn, Augenlinse, Herz, Gesicht und Gliedmaßen.", "coord": "chr15:37037622..37037649", "length": 28, "phylo_avg": 7.49, "motifs": ["DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "Palindrom(ATTAAT)"], "seq": "ATTTTTGCTAATGCACAATTAATGCCAG", "music_score": 66.19, "entropy": 1.902, "repeated_4mers": 4, "palindromes_6bp": 1, "max_run": 5}, {"gene": "DACH1", "desc": "Bauplan-Gen für Augen, Nieren, Gehirn und Arme/Beine im Embryo.", "coord": "chr13:71547175..71547207", "length": 33, "phylo_avg": 8.05, "motifs": ["DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "Palindrom(ATTAAT)"], "seq": "CAATTTGCTGAGCATGAATTAATGAACAGAGCT", "music_score": 65.37, "entropy": 1.929, "repeated_4mers": 4, "palindromes_6bp": 1, "max_run": 3}, {"gene": "FOXP2", "desc": "Bekannt als „Sprach- und Stimm-Gen“: steuert die Feinmotorik von Mund, Zunge und Gehirn für Sprache/Laute.", "coord": "chr7:114132541..114132590", "length": 50, "phylo_avg": -0.13, "motifs": [], "seq": "TTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGAGAGAGA", "music_score": 64.72, "entropy": 1.321, "repeated_4mers": 40, "palindromes_6bp": 0, "max_run": 2}, {"gene": "NPAS3", "desc": "Gehirn-Entwicklungsgen: steuert im Embryo die Bildung neuer Nervenzellen (u. a. im Gedächtniszentrum).", "coord": "chr14:32949365..32949408", "length": 44, "phylo_avg": 6.85, "motifs": ["Palindrom(TCATGA)"], "seq": "GAATTTCATGATCTGTGTAGTGGAACAAATTGAAAGCAAAGCCT", "music_score": 60.92, "entropy": 1.92, "repeated_4mers": 4, "palindromes_6bp": 1, "max_run": 3}, {"gene": "DACH1", "desc": "Bauplan-Gen für Augen, Nieren, Gehirn und Arme/Beine im Embryo.", "coord": "chr13:71546818..71546836", "length": 19, "phylo_avg": 7.43, "motifs": ["DLX/HOX (ATTAAT/TAATTA)", "HOX-Kern (ATTA/TAAT)", "Palindrom(ATTAAT)"], "seq": "CATTAGATTAATAAAATAA", "music_score": 59.25, "entropy": 1.429, "repeated_4mers": 3, "palindromes_6bp": 1, "max_run": 4}];
+    const COMP = { A: "T", T: "A", C: "G", G: "C" };
+    const COORDS_2BIT = { A: [90, 28], C: [152, 90], G: [90, 152], T: [28, 90] };
+    const CHEM_INFO = {
+      A: "A (00) · Purin · 2 H-Brücken (flexibel)",
+      C: "C (01) · Pyrimidin · 3 H-Brücken (fest)",
+      G: "G (10) · Purin · 3 H-Brücken (fest)",
+      T: "T (11) · Pyrimidin · 2 H-Brücken (flexibel)",
+    };
+    const BIO_MOTIFS = [
+      ["TGACAG", "MEIS-Schalter (TGACAG)"],
+      ["CTGTCA", "MEIS-Schalter rev (CTGTCA)"],
+      ["ATTAAT", "HOX/DLX-Bindestelle (ATTAAT)"],
+      ["TAATTA", "HOX/DLX-Bindestelle (TAATTA)"],
+      ["TATAAAA", "TATA-Promotor-Kern"],
+      ["CTTTGTT", "SOX-Bindestelle (CTTTGTT)"],
+    ];
+    const SCALE_SEMITONES = {
+      minor7:     { A: 0, C: 3, G: 7, T: 10 },  // Moll-7: Grundton, b3, 5, b7
+      phrygian:   { A: 0, C: 1, G: 7, T: 8  },  // Phrygisch: Grundton, b2, 5, b6 (Dark Techno)
+      dorian:     { A: 0, C: 3, G: 7, T: 9  },  // Dorisch: Grundton, b3, 5, 6
+      pentatonic: { A: 0, C: 4, G: 7, T: 9  },  // Dur-Pentatonik
+    };
+    function getScaleFreqs() {
+      const rootHz = parseFloat(document.getElementById("rootSelect").value);
+      const semis = SCALE_SEMITONES[document.getElementById("scaleSelect").value];
+      const leadOct = 2.0; // Wärmere, weniger schrille Oktave über Sub-Bass
+      return {
+        A: rootHz * leadOct * Math.pow(2, semis.A / 12),
+        C: rootHz * leadOct * Math.pow(2, semis.C / 12),
+        G: rootHz * leadOct * Math.pow(2, semis.G / 12),
+        T: rootHz * leadOct * Math.pow(2, semis.T / 12),
+      };
+    }
+    let ctx = null;
+    let masterBus = null;
+    let delayNode = null;
+    let delayWetGain = null;
+    let analyser = null;
+    let scopeRaf = null;
+    let timer = null;
+    let nextNoteTime = 0;
+    let activeIdx = -1;
+    let pos = 0;
+
+    function drawScope() {
+      const canvas = document.getElementById("scopeCanvas");
+      if (!canvas || !analyser) return;
+      const g = canvas.getContext("2d");
+      const data = new Uint8Array(analyser.fftSize);
+      analyser.getByteTimeDomainData(data);
+      g.fillStyle = "#0b0f17";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.strokeStyle = "#38bdf8";
+      g.lineWidth = 2;
+      g.beginPath();
+      const step = canvas.width / data.length;
+      for (let i = 0; i < data.length; i++) {
+        const y = (data[i] / 128.0) * (canvas.height / 2);
+        if (i === 0) g.moveTo(0, y); else g.lineTo(i * step, y);
+      }
+      g.stroke();
+      scopeRaf = requestAnimationFrame(drawScope);
+    }
+
+    function createModularBus(targetCtx) {
+      const comp = targetCtx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.ratio.value = 4;
+      const bus = targetCtx.createGain();
+      bus.gain.value = 0.85;
+
+      const dly = targetCtx.createDelay(1.0);
+      dly.delayTime.value = parseFloat(document.getElementById("dlyTRange").value) / 1000.0;
+      const fb = targetCtx.createGain();
+      fb.gain.value = 0.32;
+      const dFilter = targetCtx.createBiquadFilter();
+      dFilter.type = "lowpass";
+      dFilter.frequency.value = 1800;
+      const wet = targetCtx.createGain();
+      wet.gain.value = parseFloat(document.getElementById("dlyMRange").value) / 100.0;
+
+      bus.connect(comp);
+      bus.connect(dly);
+      dly.connect(dFilter);
+      dFilter.connect(fb);
+      fb.connect(dly);
+      dFilter.connect(wet);
+      wet.connect(comp);
+      if (targetCtx === ctx) {
+        analyser = targetCtx.createAnalyser();
+        analyser.fftSize = 512;
+        comp.connect(analyser);
+        analyser.connect(targetCtx.destination);
+      } else {
+        comp.connect(targetCtx.destination);
+      }
+      return { bus, dly, wet };
+    }
+
+    function ensureCtx() {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const nodes = createModularBus(ctx);
+        masterBus = nodes.bus;
+        delayNode = nodes.dly;
+        delayWetGain = nodes.wet;
+        drawScope();
+      }
+      if (ctx.state === "suspended") ctx.resume();
+    }
+
+    function stopPlay() {
+      if (timer) { clearInterval(timer); timer = null; }
+      document.querySelectorAll(".base.active, .compass-node.active, .compass-txt.active").forEach(el => el.classList.remove("active"));
+    }
+
+    function playNoteAt(freq, when, durSec, isAccent = false, aCtx = ctx, aBus = masterBus) {
+      const patch = document.getElementById("patchSelect").value;
+      const baseCut = parseFloat(document.getElementById("cutRange").value);
+      const reso = parseFloat(document.getElementById("resRange").value);
+      const detuneCents = parseFloat(document.getElementById("detRange").value);
+      const decMult = parseFloat(document.getElementById("decRange").value) / 100.0;
+      const lfoDepth = parseFloat(document.getElementById("lfoRange").value) / 100.0;
+      const leadVol = parseFloat(document.getElementById("vLeadRange").value) / 100.0;
+      const effDur = durSec * decMult;
+
+      const lfoMod = 1.0 + lfoDepth * Math.sin(when * 0.45);
+      const effCut = baseCut * lfoMod;
+      const vcf = aCtx.createBiquadFilter();
+      const vca = aCtx.createGain();
+      vcf.type = "lowpass";
+
+      if (patch === "buchla") {
+        const car = aCtx.createOscillator();
+        const mod = aCtx.createOscillator();
+        const modGain = aCtx.createGain();
+        car.type = "sine";
+        mod.type = "sine";
+        car.frequency.setValueAtTime(freq, when);
+        mod.frequency.setValueAtTime(freq * 2.0, when);
+        modGain.gain.setValueAtTime(freq * (isAccent ? 2.4 : 1.3), when);
+        modGain.gain.exponentialRampToValueAtTime(8, when + effDur);
+        mod.connect(modGain);
+        modGain.connect(car.frequency);
+        vcf.frequency.setValueAtTime(effCut * 1.8, when);
+        vcf.Q.value = Math.max(1, reso * 0.4);
+        car.connect(vcf);
+        car.start(when); mod.start(when);
+        car.stop(when + effDur + 0.05); mod.stop(when + effDur + 0.05);
+      } else {
+        const vco1 = aCtx.createOscillator();
+        const vco2 = aCtx.createOscillator();
+        const sub = aCtx.createOscillator();
+        const subGain = aCtx.createGain();
+        vco1.type = "sawtooth";
+        vco2.type = patch === "pad" ? "triangle" : "square";
+        sub.type = "sine";
+        vco1.frequency.setValueAtTime(freq, when);
+        vco2.frequency.setValueAtTime(freq * Math.pow(2, detuneCents / 1200), when);
+        sub.frequency.setValueAtTime(freq * 0.5, when);
+        subGain.gain.value = patch === "acid" ? 0.15 : 0.30;
+
+        const peakCut = Math.min(9500, effCut * (patch === "acid" ? 3.2 : 2.1) * (isAccent ? 1.5 : 1.0));
+        vcf.Q.value = patch === "acid" ? Math.max(8, reso * 1.2) : reso;
+        vcf.frequency.setValueAtTime(Math.max(90, effCut * 0.35), when);
+        vcf.frequency.exponentialRampToValueAtTime(peakCut, when + (patch === "pad" ? 0.08 : 0.015));
+        vcf.frequency.exponentialRampToValueAtTime(Math.max(110, effCut * 0.35), when + effDur);
+
+        vco1.connect(vcf);
+        vco2.connect(vcf);
+        sub.connect(subGain);
+        subGain.connect(vcf);
+        vco1.start(when); vco2.start(when); sub.start(when);
+        vco1.stop(when + effDur + 0.06); vco2.stop(when + effDur + 0.06); sub.stop(when + effDur + 0.06);
+      }
+
+      const atk = patch === "pad" ? 0.07 : 0.008;
+      vca.gain.setValueAtTime(0.001, when);
+      vca.gain.exponentialRampToValueAtTime(Math.max(0.002, (isAccent ? 0.19 : 0.13) * leadVol), when + atk);
+      vca.gain.exponentialRampToValueAtTime(0.001, when + effDur);
+      vcf.connect(vca);
+      vca.connect(aBus);
+    }
+
+    function playChordStabAt(rootFreq, when, durSec, aCtx = ctx, aBus = masterBus) {
+      const chordVol = parseFloat(document.getElementById("vChordRange").value) / 100.0;
+      const semis = SCALE_SEMITONES[document.getElementById("scaleSelect").value];
+      const ints = [semis.A, semis.C, semis.G, semis.T];
+      const baseCut = parseFloat(document.getElementById("cutRange").value);
+      const vcf = aCtx.createBiquadFilter();
+      const vca = aCtx.createGain();
+      vcf.type = "lowpass";
+      vcf.Q.value = 3.5;
+      vcf.frequency.setValueAtTime(Math.max(180, baseCut * 0.5), when);
+      vcf.frequency.exponentialRampToValueAtTime(Math.min(4500, baseCut * 1.7), when + 0.03);
+      vcf.frequency.exponentialRampToValueAtTime(Math.max(160, baseCut * 0.4), when + durSec);
+      vca.gain.setValueAtTime(0.001, when);
+      vca.gain.exponentialRampToValueAtTime(Math.max(0.002, 0.09 * chordVol), when + 0.02);
+      vca.gain.exponentialRampToValueAtTime(0.001, when + durSec);
+      vcf.connect(vca); vca.connect(aBus);
+
+      ints.forEach(s => {
+        const o = aCtx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(rootFreq * 0.5 * Math.pow(2, s / 12), when);
+        o.connect(vcf);
+        o.start(when);
+        o.stop(when + durSec + 0.04);
+      });
+    }
+
+    function playBassAt(freq, when, durSec, aCtx = ctx, aBus = masterBus, wobbleRate = 0) {
+      const bassVol = parseFloat(document.getElementById("vBassRange").value) / 100.0;
+      const vco1 = aCtx.createOscillator();
+      const vco2 = aCtx.createOscillator();
+      const sub = aCtx.createOscillator();
+      const vcf = aCtx.createBiquadFilter();
+      const vca = aCtx.createGain();
+      vco1.type = "sawtooth";
+      vco2.type = "square";
+      sub.type = "sine";
+      vco1.frequency.setValueAtTime(freq / 4, when);
+      vco2.frequency.setValueAtTime((freq / 4) * (wobbleRate > 0 ? 1.008 : 0.997), when);
+      sub.frequency.setValueAtTime(freq / 4, when);
+      vcf.type = "lowpass";
+      vcf.Q.value = wobbleRate > 0 ? 8.5 : 4.2;
+
+      if (wobbleRate > 0) {
+        // Echter Dubstep-Wobble: LFO moduliert den Bass-VCF-Cutoff rhythmisch!
+        vcf.frequency.setValueAtTime(360, when);
+        const lfo = aCtx.createOscillator();
+        const lfoG = aCtx.createGain();
+        lfo.type = "sine";
+        lfo.frequency.setValueAtTime(wobbleRate, when);
+        lfoG.gain.setValueAtTime(320, when);
+        lfo.connect(lfoG);
+        lfoG.connect(vcf.frequency);
+        lfo.start(when);
+        lfo.stop(when + durSec + 0.05);
+      } else {
+        vcf.frequency.setValueAtTime(95, when);
+        vcf.frequency.exponentialRampToValueAtTime(480, when + 0.02);
+        vcf.frequency.exponentialRampToValueAtTime(110, when + durSec);
+      }
+
+      vca.gain.setValueAtTime(0.001, when);
+      vca.gain.exponentialRampToValueAtTime(Math.max(0.002, 0.28 * bassVol), when + 0.012);
+      vca.gain.exponentialRampToValueAtTime(0.001, when + durSec);
+      vco1.connect(vcf); vco2.connect(vcf); vcf.connect(vca);
+      sub.connect(vca); // sauberer Sub-Druck unter dem Filter
+      vca.connect(aBus);
+      vco1.start(when); vco2.start(when); sub.start(when);
+      vco1.stop(when + durSec + 0.04); vco2.stop(when + durSec + 0.04); sub.stop(when + durSec + 0.04);
+    }
+
+    function playKickAt(when, aCtx = ctx, aBus = masterBus) {
+      const dVol = parseFloat(document.getElementById("vDrumRange").value) / 100.0;
+      const osc = aCtx.createOscillator();
+      const click = aCtx.createOscillator();
+      const clickGain = aCtx.createGain();
+      const vca = aCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(155, when);
+      osc.frequency.exponentialRampToValueAtTime(38, when + 0.14);
+      vca.gain.setValueAtTime(Math.max(0.002, 0.55 * dVol), when);
+      vca.gain.exponentialRampToValueAtTime(0.001, when + 0.18);
+
+      click.type = "triangle";
+      click.frequency.setValueAtTime(900, when);
+      click.frequency.exponentialRampToValueAtTime(120, when + 0.015);
+      clickGain.gain.setValueAtTime(Math.max(0.002, 0.22 * dVol), when);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, when + 0.02);
+
+      osc.connect(vca); click.connect(clickGain);
+      vca.connect(aBus); clickGain.connect(aBus);
+      osc.start(when); click.start(when);
+      osc.stop(when + 0.20); click.stop(when + 0.03);
+    }
+
+    function playSnareAt(when, aCtx = ctx, aBus = masterBus) {
+      const dVol = parseFloat(document.getElementById("vDrumRange").value) / 100.0;
+      const body = aCtx.createOscillator();
+      const bodyGain = aCtx.createGain();
+      body.type = "triangle";
+      body.frequency.setValueAtTime(195, when);
+      body.frequency.exponentialRampToValueAtTime(105, when + 0.07);
+      bodyGain.gain.setValueAtTime(Math.max(0.002, 0.22 * dVol), when);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, when + 0.08);
+      body.connect(bodyGain); bodyGain.connect(aBus);
+      body.start(when); body.stop(when + 0.09);
+
+      const bufSize = Math.floor(aCtx.sampleRate * 0.13);
+      const buf = aCtx.createBuffer(1, bufSize, aCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = aCtx.createBufferSource();
+      noise.buffer = buf;
+      const filter = aCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1900, when);
+      filter.Q.value = 0.8;
+      const gain = aCtx.createGain();
+      gain.gain.setValueAtTime(Math.max(0.002, 0.24 * dVol), when);
+      gain.gain.exponentialRampToValueAtTime(0.001, when + 0.13);
+      noise.connect(filter); filter.connect(gain); gain.connect(aBus);
+      noise.start(when);
+    }
+
+    function playHatAt(when, accent, aCtx = ctx, aBus = masterBus) {
+      const dVol = parseFloat(document.getElementById("vDrumRange").value) / 100.0;
+      const ratios = [263, 400, 421, 474, 587, 845];
+      const hp = aCtx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.setValueAtTime(6800, when);
+      const vca = aCtx.createGain();
+      vca.gain.setValueAtTime(Math.max(0.002, (accent ? 0.075 : 0.035) * dVol), when);
+      vca.gain.exponentialRampToValueAtTime(0.001, when + 0.045);
+      hp.connect(vca); vca.connect(aBus);
+      ratios.forEach(r => {
+        const o = aCtx.createOscillator();
+        o.type = "square";
+        o.frequency.setValueAtTime(r, when);
+        o.connect(hp);
+        o.start(when);
+        o.stop(when + 0.05);
+      });
+    }
+
+    // 4-Takt-Akkordfolge (i -> VI -> VII -> i in Halbton-Schritten)
+    const PROG_SEMITONES = [0, -4, -2, 0];
+    const FORM_NAMES = ["A (Thema)", "A' (Steigerung)", "B (Brücke)", "A (Auflösung)"];
+
+    // Interaktiver 16-Step-Baukasten-State
+    const kit = {
+      name: "NPAS3",
+      lead: Array.from("GAAAAATTGAATGACA"), // A/C/G/T oder "-" (Pause)
+      bass: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+      kick: [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:  [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+    };
+    const BASE_CYCLE = ["A", "C", "G", "T", "-"];
+
+    function syncKitFromStyle() {
+      const st = document.getElementById("styleSelect").value;
+      if (st === "dubstep") {
+        kit.kick  = [1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0];
+        kit.snare = [0,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0];
+        kit.hat   = [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0];
+        kit.bass  = [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0];
+      } else if (st === "breakbeat" || st === "dnb") {
+        kit.kick  = [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0];
+        kit.snare = [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0];
+        kit.hat   = [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0];
+        kit.bass  = [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0];
+      } else {
+        kit.kick  = [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0];
+        kit.snare = [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0];
+        kit.hat   = [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0];
+        kit.bass  = [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0];
+      }
+      renderMatrix();
+    }
+
+    function loadIntoKit(idx) {
+      const m = MELODIES[idx];
+      const off = parseInt(document.getElementById("offRange").value, 10) % m.seq.length;
+      const chunk = (m.seq + m.seq).slice(off, off + 16);
+      kit.name = m.gene;
+      kit.lead = chunk.split("");
+      document.getElementById("kitLabel").textContent = ` Aktives Pattern: ${m.gene} (Offset +${off})`;
+      renderMatrix();
+      document.getElementById("baukastenCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function injectMotif(pat) {
+      const posStart = Math.floor(Math.random() * (16 - pat.length + 1));
+      for (let i = 0; i < pat.length; i++) kit.lead[(posStart + i) % 16] = pat[i];
+      kit.name += "+" + pat.slice(0, 4);
+      document.getElementById("kitLabel").textContent = ` Aktives Pattern: ${kit.name}`;
+      renderMatrix();
+    }
+
+    function reverseCompKit() {
+      kit.lead = kit.lead.slice().reverse().map(b => COMP[b] || "-");
+      renderMatrix();
+    }
+
+    function mutateKit() {
+      for (let k = 0; k < 2; k++) {
+        const i = Math.floor(Math.random() * 16);
+        const choices = ["A", "C", "G", "T", "-"];
+        kit.lead[i] = choices[Math.floor(Math.random() * choices.length)];
+      }
+      renderMatrix();
+    }
+
+    function renderMatrix() {
+      const rows = [
+        ["Lead (DNA)", "lead", "on"],
+        ["Sub-Bass", "bass", "on-bass"],
+        ["Kick", "kick", "on-kick"],
+        ["Snare/Clap", "snare", "on-snare"],
+        ["Hi-Hat", "hat", "on-hat"],
+      ];
+      document.getElementById("stepMatrix").innerHTML = rows.map(([label, key, cls]) => `
+        <div class="seq-grid">
+          <span class="sub" style="font-weight:600;">${label}</span>
+          ${Array.from({length: 16}, (_, s) => {
+            const val = kit[key][s];
+            const active = key === "lead" ? val !== "-" : val === 1;
+            const txt = key === "lead" ? val : (active ? "●" : "·");
+            return `<button class="step-btn ${active ? cls : ""}" data-krow="${key}" data-ks="${s}" onclick="toggleKitStep('${key}', ${s})">${txt}</button>`;
+          }).join("")}
+        </div>
+      `).join("");
+    }
+
+    function toggleKitStep(key, s) {
+      if (key === "lead") {
+        const cur = kit.lead[s];
+        kit.lead[s] = BASE_CYCLE[(BASE_CYCLE.indexOf(cur) + 1) % BASE_CYCLE.length];
+      } else {
+        kit[key][s] = kit[key][s] ? 0 : 1;
+      }
+      renderMatrix();
+    }
+
+    function getSongPhase(bar) {
+      if (bar < 16) return { name: "Intro (Aufbau)", kick: false, bass: bar >= 8, lead: bar >= 4, chords: true, hat: true, snare: false, cutMult: 0.45 + (bar / 16) * 0.4, rev: false };
+      if (bar < 32) return { name: "Build-Up 1", kick: true, bass: true, lead: true, chords: true, hat: true, snare: true, cutMult: 0.75 + ((bar - 16) / 16) * 0.55, rev: false, roll: bar >= 30 };
+      if (bar < 64) return { name: "Main Drop 1", kick: true, bass: true, lead: true, chords: true, hat: true, snare: true, cutMult: 1.15, rev: false };
+      if (bar < 88) return { name: "Deep Break (Spiegel)", kick: false, bass: false, lead: true, chords: true, hat: bar >= 80, snare: false, cutMult: 0.65 + ((bar - 64) / 24) * 0.5, rev: true };
+      if (bar < 96) return { name: "Build-Up 2", kick: true, bass: false, lead: true, chords: true, hat: true, snare: true, cutMult: 1.35, rev: false, roll: bar >= 94 };
+      if (bar < 136) return { name: "Peak-Time Drop 2", kick: true, bass: true, lead: true, chords: true, hat: true, snare: true, cutMult: 1.25, rev: false };
+      return { name: "Outro (DJ Fade)", kick: bar < 156, bass: bar < 152, lead: bar < 144, chords: bar < 148, hat: true, snare: bar < 148, cutMult: 0.7, rev: false };
+    }
+
+    function scheduleKitStep(stepIdx, when, stepSec, aCtx = ctx, aBus = masterBus, isOffline = false, isFullSong = false) {
+      const s = stepIdx % 16;
+      const bar = Math.floor(stepIdx / 16);
+      const bar4 = bar % 4;
+      const phase = isFullSong ? getSongPhase(bar) : { name: "Loop", kick: true, bass: true, lead: true, chords: true, hat: true, snare: true, cutMult: 1.0, rev: false, roll: false };
+      const leadArr = phase.rev ? kit.lead.slice().reverse().map(x => COMP[x] || "-") : kit.lead;
+      const b = leadArr[s];
+      const baseScale = getScaleFreqs();
+      const phraseMode = document.getElementById("phraseSelect").value;
+      const chordShift = phraseMode === "song" ? Math.pow(2, PROG_SEMITONES[bar4] / 12) : 1.0;
+      const scale = {
+        A: baseScale.A * chordShift, C: baseScale.C * chordShift,
+        G: baseScale.G * chordShift, T: baseScale.T * chordShift,
+      };
+      const style = document.getElementById("styleSelect").value;
+
+      if (!isOffline) {
+        const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
+        setTimeout(() => {
+          if (timer === null) return;
+          document.querySelectorAll(".step-btn.playhead, .base.active, .compass-node.active, .compass-txt.active").forEach(el => el.classList.remove("playhead", "active"));
+          document.querySelectorAll(`[data-ks="${s}"]`).forEach(el => el.classList.add("playhead"));
+          const led = document.querySelector(`#beatLed [data-b="${Math.floor(s / 4)}"]`);
+          if (led) led.classList.add("active");
+          const formEl = document.getElementById("liveForm");
+          if (formEl && isFullSong) {
+            const sec = Math.floor(stepIdx * stepSec);
+            const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+            const ss = String(sec % 60).padStart(2, "0");
+            formEl.textContent = `${mm}:${ss} · Takt ${bar + 1} · ${phase.name}`;
+          }
+          if (b !== "-") {
+            const cNode = document.querySelector(`#node-${b} .compass-node`);
+            const cTxt = document.querySelector(`#node-${b} .compass-txt`);
+            if (cNode) cNode.classList.add("active");
+            if (cTxt) cTxt.classList.add("active");
+          }
+        }, delayMs);
+      }
+
+      if (document.getElementById("chkMelody").checked && phase.lead && b !== "-" && scale[b]) {
+        playNoteAt(scale[b], when, stepSec * 1.8, s % 4 === 0, aCtx, aBus);
+      }
+      if (document.getElementById("chkBass").checked && phase.bass && kit.bass[s]) {
+        const wob = style === "dubstep" ? 6.0 : 0;
+        playBassAt(baseScale.A * chordShift, when, stepSec * (wob ? 4.2 : 1.7), aCtx, aBus, wob);
+      }
+      if (document.getElementById("chkChords").checked && phase.chords && s === 0) {
+        playChordStabAt(baseScale.A * chordShift, when, stepSec * 3.8, aCtx, aBus);
+      }
+      if (document.getElementById("chkDrums").checked) {
+        if (phase.kick && kit.kick[s]) playKickAt(when, aCtx, aBus);
+        if (phase.snare && (kit.snare[s] || (phase.roll && s % 2 === 0))) playSnareAt(when, aCtx, aBus);
+        if (phase.hat && kit.hat[s]) playHatAt(when, s % 4 === 2, aCtx, aBus);
+      }
+    }
+
+    function playBaukasten(isFullSong = false) {
+      stopPlay();
+      ensureCtx();
+      pos = 0;
+      const bpm = parseInt(document.getElementById("bpmRange").value, 10);
+      const stepSec = 60.0 / bpm / 4.0;
+      const maxSteps = isFullSong ? Math.floor(300 / stepSec) : Infinity;
+      nextNoteTime = ctx.currentTime + 0.05;
+      timer = setInterval(() => {
+        while (pos < maxSteps && nextNoteTime < ctx.currentTime + 0.15) {
+          scheduleKitStep(pos, nextNoteTime, stepSec, ctx, masterBus, false, isFullSong);
+          nextNoteTime += stepSec;
+          pos++;
+        }
+        if (pos >= maxSteps && ctx.currentTime > nextNoteTime + 0.2) stopPlay();
+      }, 25);
+    }
+
+    function playFullSong5Min() {
+      playBaukasten(true);
+    }
+
+    async function exportBaukasten(btn, fmt, durSec = 30) {
+      const orig = btn.textContent;
+      const isFull = durSec >= 300;
+      btn.textContent = isFull ? "⏳ Rendere 5 Min…" : "⏳ Rendere 30s…";
+      btn.disabled = true;
+      try {
+        const sr = 44100;
+        const offCtx = new OfflineAudioContext(2, sr * durSec, sr);
+        const nodes = createModularBus(offCtx);
+        const bpm = parseInt(document.getElementById("bpmRange").value, 10);
+        const stepSec = 60.0 / bpm / 4.0;
+        let t = 0.02, step = 0;
+        while (t < durSec - 0.1) {
+          scheduleKitStep(step, t, stepSec, offCtx, nodes.bus, true, isFull);
+          t += stepSec; step++;
+        }
+        const rendered = await offCtx.startRendering();
+        const nm = kit.name.toLowerCase().replace(/[^a-z0-9_+]/g, "");
+        const tag = isFull ? "5min_full_song" : "baukasten_30s";
+        let blob, filename;
+        if (fmt === "mp3" && window.lamejs) {
+          const enc = new lamejs.Mp3Encoder(2, sr, 192);
+          const left = floatToInt16(rendered.getChannelData(0));
+          const right = floatToInt16(rendered.getChannelData(1));
+          const chunks = [];
+          for (let i = 0; i < left.length; i += 1152) {
+            const mp3buf = enc.encodeBuffer(left.subarray(i, i + 1152), right.subarray(i, i + 1152));
+            if (mp3buf.length > 0) chunks.push(mp3buf);
+          }
+          const endBuf = enc.flush();
+          if (endBuf.length > 0) chunks.push(endBuf);
+          blob = new Blob(chunks, { type: "audio/mp3" });
+          filename = `${nm}_${tag}.mp3`;
+        } else {
+          blob = encodeWavBlob(rendered);
+          filename = `${nm}_${tag}.wav`;
+        }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+      } finally {
+        btn.textContent = orig;
+        btn.disabled = false;
+      }
+    }
+
+    function scheduleStep(seq, stepIdx, when, stepSec, aCtx = ctx, aBus = masterBus, isOffline = false) {
+      const phraseMode = document.getElementById("phraseSelect").value;
+      const offset = parseInt(document.getElementById("offRange").value, 10) % seq.length;
+      const bar4 = Math.floor(stepIdx / 16) % 4;
+      const arrangeOn = document.getElementById("chkArrange").checked;
+      const bar16 = Math.floor(stepIdx / 16) % 16;
+      // Auto-Arrange: Takt 0-1 Intro (ohne Kick), Takt 2-9 Drop, Takt 10-11 Break (ohne Kick/Bass), Takt 12-15 Drop
+      const isIntro = arrangeOn && bar16 < 2;
+      const isBreak = arrangeOn && (bar16 === 10 || bar16 === 11);
+
+      let seqPos = 0;
+      if (phraseMode === "song") {
+        // A-A'-B-A: Takt 0 & 1 & 3 nutzen Thema (offset..+16), Takt 2 nutzt B-Teil (offset+16..+32)
+        const bank = (bar4 === 2 && seq.length > 20) ? (offset + 16) % seq.length : offset;
+        seqPos = (bank + (stepIdx % Math.min(16, seq.length))) % seq.length;
+      } else {
+        const phraseLen = phraseMode === "full" ? seq.length : Math.min(seq.length, parseInt(phraseMode, 10));
+        seqPos = (offset + (stepIdx % phraseLen)) % seq.length;
+      }
+
+      const b = seq[seqPos];
+      const prevB = seqPos > 0 ? seq[seqPos - 1] : null;
+      const compB = COMP[b] || b;
+      const beat16 = stepIdx % 16;
+      const quarter = Math.floor(beat16 / 4);
+      const style = document.getElementById("styleSelect").value;
+      const density = parseFloat(document.getElementById("densRange").value) / 100.0;
+      const baseScale = getScaleFreqs();
+      const chordShift = phraseMode === "song" ? Math.pow(2, PROG_SEMITONES[bar4] / 12) : 1.0;
+      // In A' (Takt 1) sanfte Quint-Anhebung am Phrasenende, in A (Takt 3) Auflösung auf Grundton
+      const scale = {
+        A: baseScale.A * chordShift,
+        C: baseScale.C * chordShift,
+        G: baseScale.G * chordShift,
+        T: baseScale.T * chordShift,
+      };
+
+      let matchedMotif = "";
+      for (const [pat, label] of BIO_MOTIFS) {
+        if (seq.slice(seqPos, seqPos + pat.length) === pat) { matchedMotif = label; break; }
+      }
+      if (matchedMotif && document.getElementById("chkMelody").checked && scale[b] && beat16 % 4 === 0) {
+        playNoteAt(scale[b] * 1.5, when, stepSec * 2.5, false, aCtx, aBus);
+      }
+
+      if (!isOffline) {
+        const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
+        setTimeout(() => {
+          if (timer === null) return;
+          document.querySelectorAll(".base.active, .compass-node.active, .compass-txt.active").forEach(el => el.classList.remove("active"));
+          const nodes = document.querySelectorAll(`#roll-${activeIdx} .base`);
+          if (nodes[seqPos]) nodes[seqPos].classList.add("active");
+          const led = document.querySelector(`#beatLed [data-b="${quarter}"]`);
+          if (led) led.classList.add("active");
+          const cNode = document.querySelector(`#node-${b} .compass-node`);
+          const cTxt = document.querySelector(`#node-${b} .compass-txt`);
+          if (cNode) cNode.classList.add("active");
+          if (cTxt) cTxt.classList.add("active");
+
+          const line = document.getElementById("trajLine");
+          if (line && COORDS_2BIT[b]) {
+            const p1 = prevB && COORDS_2BIT[prevB] ? COORDS_2BIT[prevB] : [90, 90];
+            const p2 = COORDS_2BIT[b];
+            line.setAttribute("x1", p1[0]); line.setAttribute("y1", p1[1]);
+            line.setAttribute("x2", p2[0]); line.setAttribute("y2", p2[1]);
+          }
+          const chemEl = document.getElementById("liveChem");
+          if (chemEl && CHEM_INFO[b]) chemEl.textContent = CHEM_INFO[b];
+          const formEl = document.getElementById("liveForm");
+          if (formEl) {
+            const arrTag = isIntro ? "Intro" : (isBreak ? "Break" : "Drop");
+            formEl.textContent = `${FORM_NAMES[bar4]} · ${arrTag}`;
+          }
+          const motifEl = document.getElementById("liveMotif");
+          if (motifEl) {
+            if (matchedMotif) {
+              motifEl.textContent = "Aktiv: " + matchedMotif;
+              motifEl.className = "badge badge-hot";
+            } else if (beat16 % 4 === 0) {
+              motifEl.textContent = "Motiv-Scanner: Basis-Lauf";
+              motifEl.className = "badge";
+            }
+          }
+        }, delayMs);
+      }
+
+      // Stimmige, ruhige Melodie mit Schluss-Auflösung auf Grundton (Takt 4 Beat 12)
+      const isBreathBar = phraseMode !== "song" && (stepIdx % 32) >= 20 && (stepIdx % 32) < 28;
+      const allowStep = !isBreathBar && ((beat16 % 2 === 0 && ((stepIdx * 7 + b.charCodeAt(0)) % 10) / 10 < density) || beat16 === 0 || (bar4 === 3 && beat16 === 12));
+      if (document.getElementById("chkMelody").checked && scale[b] && allowStep) {
+        const fireMinimal = style === "minimal" && (beat16 === 0 || beat16 === 6 || beat16 === 10 || beat16 === 12);
+        const fireAcid = style === "acid" && (b !== prevB || beat16 % 4 === 0);
+        const fireOther = (style === "melodic" || style === "breakbeat") && (beat16 % 2 === 0);
+        if (fireMinimal || fireAcid || fireOther) {
+          let noteFreq = scale[b];
+          if (phraseMode === "song" && bar4 === 3 && beat16 >= 12) noteFreq = baseScale.A; // saubere Auflösung
+          let hold = (bar4 === 3 && beat16 === 12) ? 4 : 2;
+          if (seqPos + 1 < seq.length && seq[seqPos + 1] === b) hold = Math.max(hold, 3);
+          playNoteAt(noteFreq, when, stepSec * hold * (style === "acid" ? 0.75 : 1.05), beat16 === 0, aCtx, aBus);
+        }
+      }
+
+      if (document.getElementById("chkBass").checked && !isBreak && scale[compB]) {
+        const bassFreq = phraseMode === "song" ? baseScale.A * chordShift : scale[compB];
+        if (style === "dubstep") {
+          // Dubstep-Wobble auf Beat 1 & 3 (oder 2-und) mit LFO-Rate passend zu G/C vs A/T
+          if (beat16 === 0 || beat16 === 6 || beat16 === 10) {
+            const wobRate = (b === "G" || b === "C") ? 6.0 : 4.0;
+            playBassAt(bassFreq, when, stepSec * 5.2, aCtx, aBus, wobRate);
+          }
+        } else {
+          const isOffbeat = beat16 % 4 === 2;
+          const isAcidBass = style === "acid" && (beat16 % 4 === 2 || beat16 === 15);
+          const isBreakBass = (style === "breakbeat" || style === "dnb") && (beat16 === 0 || beat16 === 6 || beat16 === 10);
+          if ((style !== "breakbeat" && style !== "dnb" && isOffbeat) || isAcidBass || isBreakBass) {
+            playBassAt(bassFreq, when, stepSec * (style === "dnb" ? 3.2 : 1.7), aCtx, aBus, 0);
+          }
+        }
+      }
+
+      if (document.getElementById("chkChords").checked && (beat16 === 0 || (style === "melodic" && beat16 === 10))) {
+        if (stepIdx % 16 === 0 || style === "melodic") {
+          playChordStabAt(baseScale.A * chordShift, when, stepSec * 3.8, aCtx, aBus);
+        }
+      }
+
+      if (document.getElementById("chkDrums").checked) {
+        const allowKick = !isIntro && !isBreak;
+        if (style === "dubstep") {
+          // Klassischer Half-Time-Dubstep: Kick auf 0 (und 10), fette Snare auf 8!
+          if (allowKick && (beat16 === 0 || (beat16 === 10 && (b === "G" || b === "C")))) playKickAt(when, aCtx, aBus);
+          if (!isBreak && beat16 === 8) playSnareAt(when, aCtx, aBus);
+          if (beat16 % 2 === 0) playHatAt(when, beat16 % 4 === 0, aCtx, aBus);
+        } else if (style === "breakbeat" || style === "dnb") {
+          // Amen-Break / DnB-Synkopen
+          if (allowKick && (beat16 === 0 || beat16 === 10 || (style === "breakbeat" && beat16 === 6))) playKickAt(when, aCtx, aBus);
+          if (!isBreak && (beat16 === 4 || beat16 === 12 || (beat16 === 7 && (b === "A" || b === "T")))) playSnareAt(when, aCtx, aBus);
+          if (beat16 % 2 === 0 || style === "dnb") playHatAt(when, beat16 % 4 === 2, aCtx, aBus);
+        } else {
+          if (allowKick && beat16 % 4 === 0) playKickAt(when, aCtx, aBus);
+          if (!isBreak && (beat16 === 4 || beat16 === 12)) playSnareAt(when, aCtx, aBus);
+          if (beat16 % 4 === 2) playHatAt(when, true, aCtx, aBus);
+          else if (beat16 % 2 === 1 && style !== "minimal") playHatAt(when, false, aCtx, aBus);
+        }
+      }
+    }
+
+    function floatToInt16(f32) {
+      const out = new Int16Array(f32.length);
+      for (let i = 0; i < f32.length; i++) {
+        const s = Math.max(-1, Math.min(1, f32[i]));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      return out;
+    }
+
+    function encodeWavBlob(buf) {
+      const ch = buf.numberOfChannels, sr = buf.sampleRate, len = buf.length;
+      const ab = new ArrayBuffer(44 + len * ch * 2);
+      const dv = new DataView(ab);
+      const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+      ws(0, "RIFF"); dv.setUint32(4, 36 + len * ch * 2, true); ws(8, "WAVE");
+      ws(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+      dv.setUint32(24, sr, true); dv.setUint32(28, sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+      ws(36, "data"); dv.setUint32(40, len * ch * 2, true);
+      let off = 44;
+      for (let i = 0; i < len; i++) {
+        for (let c = 0; c < ch; c++) {
+          const s = Math.max(-1, Math.min(1, buf.getChannelData(c)[i]));
+          dv.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+          off += 2;
+        }
+      }
+      return new Blob([ab], { type: "audio/wav" });
+    }
+
+    async function exportLoop30s(idx, btn, fmt = "mp3") {
+      const origTxt = btn.textContent;
+      btn.textContent = "⏳ Rendere 30s…";
+      btn.disabled = true;
+      try {
+        const sr = 44100;
+        const durSec = 30;
+        const offCtx = new OfflineAudioContext(2, sr * durSec, sr);
+        const nodes = createModularBus(offCtx);
+        const seq = MELODIES[idx].seq;
+        const bpm = parseInt(document.getElementById("bpmRange").value, 10);
+        const stepSec = 60.0 / bpm / 4.0;
+        let t = 0.02, step = 0;
+        while (t < durSec - 0.1) {
+          scheduleStep(seq, step, t, stepSec, offCtx, nodes.bus, true);
+          t += stepSec;
+          step++;
+        }
+        const rendered = await offCtx.startRendering();
+        const geneName = MELODIES[idx].gene.toLowerCase();
+        let blob, filename;
+        if (fmt === "mp3" && window.lamejs) {
+          const enc = new lamejs.Mp3Encoder(2, sr, 192);
+          const left = floatToInt16(rendered.getChannelData(0));
+          const right = floatToInt16(rendered.getChannelData(1));
+          const chunks = [];
+          for (let i = 0; i < left.length; i += 1152) {
+            const mp3buf = enc.encodeBuffer(left.subarray(i, i + 1152), right.subarray(i, i + 1152));
+            if (mp3buf.length > 0) chunks.push(mp3buf);
+          }
+          const endBuf = enc.flush();
+          if (endBuf.length > 0) chunks.push(endBuf);
+          blob = new Blob(chunks, { type: "audio/mp3" });
+          filename = `${geneName}_30s_dna_loop.mp3`;
+        } else {
+          blob = encodeWavBlob(rendered);
+          filename = `${geneName}_30s_dna_loop.wav`;
+        }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+      } finally {
+        btn.textContent = origTxt;
+        btn.disabled = false;
+      }
+    }
+
+    function playMelody(idx) {
+      stopPlay();
+      ensureCtx();
+      activeIdx = idx;
+      pos = 0;
+      const seq = MELODIES[idx].seq;
+      const bpm = parseInt(document.getElementById("bpmRange").value, 10);
+      const stepSec = 60.0 / bpm / 4.0; // echtes 16tel-Raster für Techno!
+      nextNoteTime = ctx.currentTime + 0.05;
+
+      timer = setInterval(() => {
+        const loopOn = document.getElementById("chkLoop").checked;
+        while ((loopOn || pos < seq.length) && nextNoteTime < ctx.currentTime + 0.15) {
+          scheduleStep(seq, pos, nextNoteTime, stepSec);
+          nextNoteTime += stepSec;
+          pos++;
+        }
+        if (!loopOn && pos >= seq.length && ctx.currentTime > nextNoteTime + 0.15) {
+          stopPlay();
+        }
+      }, 25);
+    }
+
+    for (const [rId, vId] of [
+      ["bpmRange", "bpmVal"], ["cutRange", "cutVal"], ["resRange", "resVal"],
+      ["offRange", "offVal"], ["densRange", "densVal"], ["detRange", "detVal"], ["decRange", "decVal"], ["lfoRange", "lfoVal"],
+      ["dlyTRange", "dlyTVal"], ["dlyMRange", "dlyMVal"],
+      ["vLeadRange", "vLeadVal"], ["vBassRange", "vBassVal"],
+      ["vChordRange", "vChordVal"], ["vDrumRange", "vDrumVal"],
+    ]) {
+      document.getElementById(rId).addEventListener("input", e => {
+        document.getElementById(vId).textContent = e.target.value;
+        if (rId === "dlyTRange" && delayNode && ctx) delayNode.delayTime.setValueAtTime(parseFloat(e.target.value) / 1000.0, ctx.currentTime);
+        if (rId === "dlyMRange" && delayWetGain && ctx) delayWetGain.gain.setValueAtTime(parseFloat(e.target.value) / 100.0, ctx.currentTime);
+      });
+    }
+    document.getElementById("btnStop").addEventListener("click", stopPlay);
+
+    function renderCards() {
+      document.getElementById("list").innerHTML = MELODIES.map((m, idx) => `
+        <div class="card">
+          <div class="row-head">
+            <div>
+              <strong>#${idx} ${m.gene}</strong>
+              <span class="sub">&nbsp;${m.coord} (${m.length} bp)</span>
+              <div class="sub" style="margin-top:3px; color:#cbd5e1;">${m.desc || ""}</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <span class="badge badge-hot">Melodie-Score: ${m.music_score}</span>
+              <span class="badge">Entropie: ${m.entropy} Bit</span>
+              <span class="badge">Refrains (4-mer): ${m.repeated_4mers}</span>
+              <span class="badge">Palindrome: ${m.palindromes_6bp}</span>
+              ${m.phylo_avg ? `<span class="badge">phyloP Ø ${m.phylo_avg}</span>` : ""}
+              <button class="primary" onclick="playMelody(${idx})">▶ Anhören</button>
+              <button onclick="loadIntoKit(${idx})">🧩 In Baukasten</button>
+              <button onclick="exportLoop30s(${idx}, this, 'wav')">⬇ 30s WAV</button>
+              <button onclick="exportLoop30s(${idx}, this, 'mp3')">⬇ 30s MP3</button>
+            </div>
+          </div>
+          <div class="seq-roll" id="roll-${idx}">
+            ${m.seq.split("").map(b => `<span class="base ${b}">${b}</span>`).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("btnAddCustom").addEventListener("click", () => {
+      const raw = document.getElementById("customSeq").value.toUpperCase().replace(/[^ACGT]/g, "");
+      if (raw.length < 8) return;
+      MELODIES[0] = {
+        gene: "EIGENE_DNA",
+        desc: "Deine direkt eingegebene DNA-Sequenz.",
+        coord: "Custom",
+        length: raw.length,
+        entropy: "-",
+        repeated_4mers: "-",
+        palindromes_6bp: "-",
+        phylo_avg: 0,
+        music_score: "-",
+        seq: raw,
+      };
+      renderCards();
+    renderMatrix();
+      playMelody(0);
+    });
+
+    renderCards();
+    renderMatrix();
+  </script>
+</body>
+</html>

@@ -19,7 +19,7 @@ import urllib.request
 import matplotlib.pyplot as plt
 import numpy as np
 
-from dna_2bit_scanner import BASE_TO_2BIT, pack_dna_2bit
+from .scanner_2bit import BASE_TO_2BIT, pack_dna_2bit
 
 CACHE_DIR = "primate_mt_cache"
 

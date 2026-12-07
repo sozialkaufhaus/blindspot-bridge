@@ -13,7 +13,7 @@ import os
 import re
 from collections import defaultdict
 
-from blindspot_bridge import CACHE_DIR, run_bridge
+from .bridge import CACHE_DIR, run_bridge
 
 DEFAULT_GENE_PANEL = [
     "MEIS2",

@@ -14,7 +14,7 @@ import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from blindspot_bridge import (
+from .bridge import (
     CACHE_DIR,
     export_blindspot_reports,
     extract_encode_region,

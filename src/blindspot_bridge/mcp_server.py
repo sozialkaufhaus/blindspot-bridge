@@ -12,7 +12,7 @@ import contextlib
 import json
 import sys
 
-from blindspot_bridge import extract_encode_region, run_bridge, score_bed_file
+from .bridge import extract_encode_region, run_bridge, score_bed_file
 
 SERVER_INFO = {"name": "blindspot-bridge", "version": "0.1.0"}
 PROTOCOL_VERSION = "2024-11-05"

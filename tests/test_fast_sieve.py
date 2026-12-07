@@ -5,8 +5,8 @@ from __future__ import annotations
 import gzip
 from unittest import mock
 
-import blindspot_bridge as bb
-from fast_genome_sieve import has_2bit_palindrome, shannon_entropy, sieve_fastas
+import blindspot_bridge.bridge as bb
+from blindspot_bridge.sieve import has_2bit_palindrome, shannon_entropy, sieve_fastas
 
 
 def _rev_comp(seq: str) -> str:

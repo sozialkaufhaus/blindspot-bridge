@@ -13,7 +13,7 @@ build:
   number: 0
   noarch: python
   entry_points:
-    - blindspot-bridge = blindspot_bridge:main
+    - blindspot-bridge = blindspot_bridge.bridge:main
   script: {{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv
 
 requirements:

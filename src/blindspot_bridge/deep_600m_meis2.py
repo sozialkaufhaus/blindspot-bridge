@@ -4,7 +4,7 @@ sowie Palindrom- & Motiv-Analyse der 4 unmarkierten MEIS2-Kerne.
 
 from __future__ import annotations
 
-from uncharted_meis2_scan import fetch_region_chunked
+from .uncharted_meis2_scan import fetch_region_chunked
 
 FOUR_ISLANDS = [
     ("#1 (28 bp)", "chr15:37037622..37037649", "ATTTTTGCTAATGCACAATTAATGCCAG"),

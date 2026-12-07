@@ -9,11 +9,11 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
-import blindspot_bridge as bb
-from deep_600m_meis2 import find_palindromes
-from dna_2bit_scanner import BASE_TO_2BIT, pack_dna_2bit
-from pax6_discovery_scan import is_low_complexity
-from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+import blindspot_bridge.bridge as bb
+from blindspot_bridge.deep_600m_meis2 import find_palindromes
+from blindspot_bridge.pax6_discovery_scan import is_low_complexity
+from blindspot_bridge.primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from blindspot_bridge.scanner_2bit import BASE_TO_2BIT, pack_dna_2bit
 
 ROOT = Path(__file__).resolve().parent.parent
 

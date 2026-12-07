@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 import urllib.request
 
-from pax6_discovery_scan import is_low_complexity
-from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
-from uncharted_meis2_scan import fetch_features_chunked, fetch_region_chunked
+from .pax6_discovery_scan import is_low_complexity
+from .primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from .uncharted_meis2_scan import fetch_features_chunked, fetch_region_chunked
 
 
 def ucsc_check(chrom: str, s: int, e: int) -> tuple[float, float, int]:

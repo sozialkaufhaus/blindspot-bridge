@@ -42,22 +42,10 @@ Repository = "https://github.com/sozialkaufhaus/blindspot-bridge"
 Issues = "https://github.com/sozialkaufhaus/blindspot-bridge/issues"
 
 [project.scripts]
-blindspot-bridge = "blindspot_bridge:main"
-blindspot-mcp = "blindspot_mcp:main"
-fast-genome-sieve = "fast_genome_sieve:main"
+blindspot-bridge = "blindspot_bridge.bridge:main"
+blindspot-mcp = "blindspot_bridge.mcp_server:main"
+fast-genome-sieve = "blindspot_bridge.sieve:main"
+blindspot-web = "blindspot_bridge.web_server:main"
 
-[tool.setuptools]
-py-modules = [
-    "blindspot_bridge",
-    "blindspot_mcp",
-    "fast_genome_sieve",
-    "bridge_server",
-    "batch_discovery",
-    "deep_600m_meis2",
-    "multi_gene_blindspot_scan",
-    "pax6_discovery_scan",
-    "primate_mt_study",
-    "uncharted_meis2_scan",
-    "nuclear_dark_dna_scan",
-    "dna_2bit_scanner",
-]
+[tool.setuptools.packages.find]
+where = ["src"]

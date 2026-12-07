@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import urllib.request
 
-from nuclear_dark_dna_scan import fetch_cached
-from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from .nuclear_dark_dna_scan import fetch_cached
+from .primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
 
 HUMAN_START = 31770000
 HUMAN_END = 31830000

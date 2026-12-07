@@ -13,7 +13,7 @@ import json
 import os
 import urllib.request
 
-from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from .primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
 
 CACHE_DIR = "nuclear_cache"
 HUMAN_URL = "https://rest.ensembl.org/sequence/region/human/7:27090000..27200000:1?content-type=text/plain"

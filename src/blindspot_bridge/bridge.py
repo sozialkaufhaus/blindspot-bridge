@@ -21,11 +21,11 @@ import time
 import urllib.error
 import urllib.request
 
-from deep_600m_meis2 import find_palindromes
-from multi_gene_blindspot_scan import ucsc_check
-from pax6_discovery_scan import is_low_complexity
-from primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
-from uncharted_meis2_scan import fetch_features_chunked, fetch_region_chunked
+from .deep_600m_meis2 import find_palindromes
+from .multi_gene_blindspot_scan import ucsc_check
+from .pax6_discovery_scan import is_low_complexity
+from .primate_mt_study import extract_2bit_kmers, merge_positions_to_islands
+from .uncharted_meis2_scan import fetch_features_chunked, fetch_region_chunked
 
 GENOME_CONFIG = {
     "hg38": {
@@ -548,8 +548,8 @@ def extract_encode_region(region_str: str, genome: str = "hg38") -> dict:
 
 
 def sieve_and_score(target_fasta: str, ref_fastas: list[str], label: str | None = None, genome: str = "hg38", k: int = 18) -> list[dict]:
-    """Startet den 3-Stufen-Trichter (fast_genome_sieve) und bewertet die Kandidaten direkt."""
-    from fast_genome_sieve import sieve_fastas
+    """Startet den 3-Stufen-Trichter (sieve) und bewertet die Kandidaten direkt."""
+    from .sieve import sieve_fastas
 
     os.makedirs(CACHE_DIR, exist_ok=True)
     bed_out = os.path.join(CACHE_DIR, f"{(label or 'SIEVE').upper()}_sieve.bed")
