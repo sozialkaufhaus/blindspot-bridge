@@ -310,16 +310,24 @@ def detect_motifs(seq: str) -> list[str]:
     return found
 
 
-def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 350000) -> list[dict]:
-    print(f"=== Blindspot-Bridge für Gen: {gene} (k={k}, Flanke=±{flank} bp) ===")
+def run_bridge(
+    gene: str,
+    k: int = 18,
+    flank: int = 10000,
+    max_span: int = 350000,
+    min_species: int = 3,
+) -> list[dict]:
+    print(f"=== Blindspot-Bridge für Gen: {gene} (k={k}, Flanke=±{flank} bp, min_species={min_species}) ===")
     ortho = resolve_orthologs(gene)
     for sp, info in ortho.items():
         span = info["end"] - info["start"]
         print(f"  {sp:16s}: Chr {info['chrom']}:{info['start']}..{info['end']} (Strang {info['strand']}, {span:,} bp)")
 
-    if len(ortho) < 4:
-        print("Warnung: Nicht alle 4 Wirbeltier-Orthologen gefunden – breche ab.")
+    if "homo_sapiens" not in ortho or len(ortho) < min_species:
+        print(f"Warnung: Nur {len(ortho)} Wirbeltier-Orthologen gefunden (benötigt >= {min_species}) – breche ab.")
         return []
+    if len(ortho) < 4:
+        print(f"Hinweis: {len(ortho)}/4 Wirbeltier-Orthologen gefunden – Fallback aktiv ({', '.join(ortho.keys())}).")
 
     h_info = ortho["homo_sapiens"]
     h_start = max(1, h_info["start"] - flank)
@@ -333,6 +341,8 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
     h_kmers = extract_2bit_kmers(human_seq, k=k)
     common = set(h_kmers.keys())
     for sp in ("mus_musculus", "gallus_gallus", "danio_rerio"):
+        if sp not in ortho:
+            continue
         info = ortho[sp]
         st = max(1, info["start"] - flank)
         en = min(info["end"] + flank, st + max_span)
@@ -571,6 +581,7 @@ def main() -> None:
     parser.add_argument("--genome", choices=list(GENOME_CONFIG.keys()), default="hg38", help="Referenzgenom für --bed/--region (Standard: hg38)")
     parser.add_argument("--sieve-fastas", type=str, default=None, help="Optional: Ziel-FASTA (.fa/.fa.gz) für den 3-Stufen-Minimizer-Trichter")
     parser.add_argument("--refs", nargs="+", default=None, help="Vergleichs-FASTAs für --sieve-fastas (z.B. huhn.fa.gz zebrafisch.fa.gz)")
+    parser.add_argument("--min-species", type=int, default=3, help="Minimale Wirbeltier-Artenzahl für Gen-Scan (Standard: 3, Fallback ohne Zebrafisch)")
     args = parser.parse_args()
     if args.sieve_fastas:
         if not args.refs:
@@ -581,7 +592,7 @@ def main() -> None:
     elif args.bed:
         score_bed_file(args.bed, label=args.label, genome=args.genome)
     else:
-        run_bridge(args.gene.upper(), k=args.k, flank=args.flank)
+        run_bridge(args.gene.upper(), k=args.k, flank=args.flank, min_species=args.min_species)
 
 
 if __name__ == "__main__":
