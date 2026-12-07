@@ -14,6 +14,7 @@ import os
 import sys
 
 from .bridge import CACHE_DIR, extract_encode_region, run_bridge, score_bed_file
+from .sieve import sieve_fastas
 
 SERVER_INFO = {"name": "blindspot-bridge", "version": "0.2.0"}
 PROTOCOL_VERSION = "2024-11-05"
@@ -53,6 +54,29 @@ TOOLS = [
                 "region": {"type": "string", "description": "hg38 region (e.g. chr8:79254007-79386806)"},
             },
             "required": ["region"],
+        },
+    },
+    {
+        "name": "list_cached_genes",
+        "description": "List all genes and BED sets already cached locally in bridge_cache/ for instant zero-latency lookup.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "sieve_fastas",
+        "description": "Run the 3-stage 2-bit minimizer + Shannon entropy (H >= 1.65) sieve across local FASTA/FASTA.GZ files, supporting both intersection (ref_fastas) and lineage-loss subtraction (exclude_fastas).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target_fasta": {"type": "string", "description": "Path to target .fa/.fa.gz file"},
+                "ref_fastas": {"type": "array", "items": {"type": "string"}, "description": "Reference FASTAs where anchors must be present"},
+                "exclude_fastas": {"type": "array", "items": {"type": "string"}, "description": "Optional FASTAs where anchors must be absent (lineage loss)"},
+                "k": {"type": "integer", "default": 18, "description": "k-mer length (default 18)"},
+                "min_entropy": {"type": "number", "default": 1.65, "description": "Minimum Shannon entropy (default 1.65)"},
+            },
+            "required": ["target_fasta"],
         },
     },
 ]
@@ -134,6 +158,34 @@ def _call_tool(name: str, args: dict) -> dict:
             if not region:
                 return {"isError": True, "content": [{"type": "text", "text": "Missing required argument 'region' (e.g. 'chr8:79254007-79386806')."}]}
             res = extract_encode_region(region)
+        elif name == "list_cached_genes":
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            genes = sorted(
+                f.replace("_blindspots.json", "")
+                for f in os.listdir(CACHE_DIR)
+                if f.endswith("_blindspots.json")
+            )
+            res = {"cached_count": len(genes), "genes": genes}
+        elif name == "sieve_fastas":
+            target = str(args.get("target_fasta", "")).strip()
+            refs = args.get("ref_fastas") or []
+            excludes = args.get("exclude_fastas") or []
+            if not target or (not refs and not excludes):
+                return {"isError": True, "content": [{"type": "text", "text": "Provide 'target_fasta' and at least one of 'ref_fastas' or 'exclude_fastas'."}]}
+            out_bed = os.path.join(CACHE_DIR, "mcp_sieve_candidates.bed")
+            bed_path, candidates = sieve_fastas(
+                target,
+                ref_fastas=refs,
+                exclude_fastas=excludes,
+                out_bed=out_bed,
+                k=int(args.get("k", 18)),
+                min_entropy=float(args.get("min_entropy", 1.65)),
+            )
+            res = {
+                "out_bed": bed_path,
+                "candidate_count": len(candidates),
+                "top_candidates": candidates[:20],
+            }
         else:
             raise ValueError(f"Unknown tool: {name}")
     compact = _summarize_for_llm(name, res)

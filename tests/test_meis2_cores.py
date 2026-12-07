@@ -130,3 +130,27 @@ def test_meis2_reference_cores_documented():
         assert coord in readme
     catalog = (ROOT / "MASTER_BLINDSPOT_CATALOG.md").read_text(encoding="utf-8")
     assert "chr15:37037622..37037746" in catalog
+
+
+def test_mcp_server_tools_and_list_cached(tmp_path, monkeypatch):
+    """Verify all 5 MCP tools are registered and list_cached_genes works cleanly."""
+    import blindspot_bridge.mcp_server as mcp
+
+    monkeypatch.setattr(mcp, "CACHE_DIR", str(tmp_path))
+    (tmp_path / "MEIS2_blindspots.json").write_text("[]", encoding="utf-8")
+
+    tools_resp = mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+    names = {t["name"] for t in tools_resp["result"]["tools"]}
+    assert names == {
+        "scan_gene_blindspots",
+        "score_bed_regions",
+        "extract_encode_region",
+        "list_cached_genes",
+        "sieve_fastas",
+    }
+
+    call_resp = mcp.handle_request(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_cached_genes", "arguments": {}}}
+    )
+    payload = json.loads(call_resp["result"]["content"][0]["text"])
+    assert payload == {"cached_count": 1, "genes": ["MEIS2"]}
