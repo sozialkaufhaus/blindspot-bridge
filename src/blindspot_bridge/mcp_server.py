@@ -14,7 +14,7 @@ import sys
 
 from .bridge import extract_encode_region, run_bridge, score_bed_file
 
-SERVER_INFO = {"name": "blindspot-bridge", "version": "0.1.0"}
+SERVER_INFO = {"name": "blindspot-bridge", "version": "0.2.0"}
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOLS = [

@@ -10,4 +10,4 @@ __all__ = [
     "sieve_and_score",
     "sieve_fastas",
 ]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
