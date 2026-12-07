@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from blindspot_bridge.sieve import is_helix_phased, min_aperiodicity
+from blindspot_bridge.sieve import dna_shape_profile, is_helix_phased, min_aperiodicity
 
 CACHE_DIR = Path("bridge_cache")
 OUT_DIR = Path("data")
@@ -102,6 +102,7 @@ def main() -> None:
                 gene_clean_bs += 1
 
             vista = vista_annotation(gene, chrom, start, end)
+            shape = dna_shape_profile(seq)
             row = {
                 "gene": gene,
                 "genome": item.get("genome", "hg38"),
@@ -111,6 +112,9 @@ def main() -> None:
                 "coord": item["coord"],
                 "length_bp": item["length"],
                 "aperiodicity": aperiod,
+                "has_atract": shape["has_atract"],
+                "at_ta_ratio": shape["at_ta_ratio"],
+                "edge_gc_diff": shape["edge_gc_diff"],
                 "blindspot": clean_bs,
                 "ensembl_reg": bool(item.get("ensembl_reg", False)),
                 "encode_ccre": int(item.get("encode_ccre", 0)),

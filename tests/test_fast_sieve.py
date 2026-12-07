@@ -7,6 +7,7 @@ from unittest import mock
 
 import blindspot_bridge.bridge as bb
 from blindspot_bridge.sieve import (
+    dna_shape_profile,
     has_2bit_palindrome,
     is_helix_phased,
     min_aperiodicity,
@@ -159,3 +160,8 @@ def test_aperiodicity_structure_rescue_and_helix_phasing(tmp_path):
     assert cands[0]["filter_reason"] == "structure_rescue"
     assert cands[0]["aperiodicity"] >= 0.30
     assert cands[0]["entropy"] < 1.65
+    assert cands[0]["has_atract"] is True
+    assert cands[0]["at_ta_ratio"] >= 1.0
+    shape = dna_shape_profile("GCGATTAATGCG")
+    assert shape["has_atract"] is True
+    assert shape["edge_gc_diff"] is not None and shape["edge_gc_diff"] > 0.5

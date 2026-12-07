@@ -100,6 +100,30 @@ def is_helix_phased(dist_bp: float, turn_bp: float = 10.5, tol: float = 0.15) ->
     return phase <= tol or phase >= (1.0 - tol)
 
 
+_ATRACT_MOTIFS = ("AAAA", "AAAT", "AATT", "ATTT", "TTTT")
+
+
+def dna_shape_profile(seq: str) -> dict[str, object]:
+    """Berechnet einfache 2-Bit-nahe 3D-DNA-Form-Kennzahlen (Rohs et al.)."""
+    s = seq.upper()
+    has_atract = any(m in s for m in _ATRACT_MOTIFS)
+    at_cnt = sum(1 for i in range(len(s) - 1) if s[i : i + 2] == "AT")
+    ta_cnt = sum(1 for i in range(len(s) - 1) if s[i : i + 2] == "TA")
+    at_ta_ratio = round(at_cnt / max(1, ta_cnt), 2)
+    edge_gc_diff: float | None = None
+    if len(s) >= 12:
+        edge = s[:3] + s[-3:]
+        mid = s[3:-3]
+        edge_gc = sum(1 for c in edge if c in "GC") / len(edge)
+        mid_gc = sum(1 for c in mid if c in "GC") / len(mid)
+        edge_gc_diff = round(edge_gc - mid_gc, 3)
+    return {
+        "has_atract": has_atract,
+        "at_ta_ratio": at_ta_ratio,
+        "edge_gc_diff": edge_gc_diff,
+    }
+
+
 def _kmer_hash(val: int, mask: int) -> int:
     """Schnelle SplitMix-artige 64-Bit-Mischung für gleichmäßig verteilte Minimizer."""
     x = (val ^ (val >> 30)) * 0xBF58476D1CE4E5B9 & 0xFFFFFFFFFFFFFFFF
@@ -264,6 +288,7 @@ def sieve_fastas(
             )
             prev_center = center
             g_score = gaussian_cluster_score(hit_starts, center, sigma=sigma)
+            shape = dna_shape_profile(sub)
             candidates.append(
                 {
                     "chrom": chrom,
@@ -276,6 +301,9 @@ def sieve_fastas(
                     "palindrome": pal,
                     "motifs": motifs,
                     "helix_phased_prev": helix_phased,
+                    "has_atract": shape["has_atract"],
+                    "at_ta_ratio": shape["at_ta_ratio"],
+                    "edge_gc_diff": shape["edge_gc_diff"],
                     "filter_reason": filter_reason,
                 }
             )
