@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from blindspot_bridge.sieve import dna_shape_profile, is_helix_phased, min_aperiodicity
+from blindspot_bridge.sieve import dna_shape_profile, is_helix_phased, min_aperiodicity, upstream_window_hint
 
 CACHE_DIR = Path("bridge_cache")
 OUT_DIR = Path("data")
@@ -74,6 +74,20 @@ def vista_annotation(gene: str, chrom: str, start: int, end: int) -> dict[str, s
             "vista_coord_hg38": "chr5:88815242-88815285",
             "vista_tissues": "e9.5 & e11.5 negative (44bp targeted)",
         }
+    if gene == "PAX2" and chrom == "chr10" and start >= 100786835 and end <= 100788338:
+        return {
+            "vista_status": "VISTA_POSITIVE",
+            "vista_element_id": "hs229.0",
+            "vista_coord_hg38": "chr10:100786835-100788338",
+            "vista_tissues": "e11.5 Heart",
+        }
+    if gene == "PAX2" and chrom == "chr10" and start >= 100766477 and end <= 100768753:
+        return {
+            "vista_status": "VISTA_NEGATIVE",
+            "vista_element_id": "hs2985.0",
+            "vista_coord_hg38": "chr10:100766477-100768753",
+            "vista_tissues": "e11.5 negative",
+        }
     no_overlap = [
         ("ZEB2", "chr2", 144403770, 144403855),
         ("DACH1", "chr13", 71546818, 71547272),
@@ -83,6 +97,7 @@ def vista_annotation(gene: str, chrom: str, start: int, end: int) -> dict[str, s
         ("SOX5", "chr12", 23810475, 23810532),
         ("SOX5", "chr12", 23703163, 23703226),
         ("BCL11B", "chr14", 99199179, 99199331),
+        ("PAX2", "chr10", 100808048, 100808403),
     ]
     for g, c, s, e in no_overlap:
         if gene == g and chrom == c and start >= s and end <= e:
@@ -144,7 +159,9 @@ def main() -> None:
                 "aperiodicity": aperiod,
                 "has_atract": shape["has_atract"],
                 "at_ta_ratio": shape["at_ta_ratio"],
+                "max_30bp_at_ta": shape["max_30bp_at_ta"],
                 "edge_gc_diff": shape["edge_gc_diff"],
+                "upstream_window_hint": upstream_window_hint(list(item.get("motifs", []))),
                 "blindspot": clean_bs,
                 "ensembl_reg": bool(item.get("ensembl_reg", False)),
                 "encode_ccre": int(item.get("encode_ccre", 0)),

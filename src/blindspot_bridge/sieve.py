@@ -103,6 +103,39 @@ def is_helix_phased(dist_bp: float, turn_bp: float = 10.5, tol: float = 0.15) ->
 _ATRACT_MOTIFS = ("AAAA", "AAAT", "AATT", "ATTT", "TTTT")
 
 
+def max_sliding_at_ta(seq: str, win: int = 30) -> float:
+    """Maximales AT/TA-Verhältnis über ein gleitendes 30-bp-Fenster (längenunabhängiges 3D-Shape-Maß)."""
+    s = seq.upper()
+    n = len(s)
+    if n < 2:
+        return 0.0
+    if n <= win:
+        at = sum(1 for i in range(n - 1) if s[i : i + 2] == "AT")
+        ta = sum(1 for i in range(n - 1) if s[i : i + 2] == "TA")
+        return round(at / max(1, ta), 2)
+    best = 0.0
+    for i in range(n - win + 1):
+        sub = s[i : i + win]
+        at = sum(1 for j in range(win - 1) if sub[j : j + 2] == "AT")
+        ta = sum(1 for j in range(win - 1) if sub[j : j + 2] == "TA")
+        best = max(best, at / max(1, ta))
+    return round(best, 2)
+
+
+def upstream_window_hint(motifs: list[str]) -> str:
+    """Ordnet erkannte Motive ihrer typischen embryonalen Vorläufer-Kaskade zu."""
+    joined = " ".join(motifs)
+    if any(k in joined for k in ("HOX", "DLX", "MEIS")):
+        return "HOX/DLX/MEIS cascade (mouse neural onset ~e8.5-e10.5, upstream of e11.5 readout)"
+    if "SOX/TCF" in joined:
+        return "SOX/TCF-Wnt cascade (early neural crest/plate ~e8.0-e10.5)"
+    if "RBFOX" in joined:
+        return "RBFOX post-transcriptional splicing motif"
+    if "CTCF" in joined:
+        return "CTCF 3D chromatin loop anchor"
+    return ""
+
+
 def dna_shape_profile(seq: str) -> dict[str, object]:
     """Berechnet einfache 2-Bit-nahe 3D-DNA-Form-Kennzahlen (Rohs et al.)."""
     s = seq.upper()
@@ -120,6 +153,7 @@ def dna_shape_profile(seq: str) -> dict[str, object]:
     return {
         "has_atract": has_atract,
         "at_ta_ratio": at_ta_ratio,
+        "max_30bp_at_ta": max_sliding_at_ta(s, win=30),
         "edge_gc_diff": edge_gc_diff,
     }
 
@@ -303,7 +337,9 @@ def sieve_fastas(
                     "helix_phased_prev": helix_phased,
                     "has_atract": shape["has_atract"],
                     "at_ta_ratio": shape["at_ta_ratio"],
+                    "max_30bp_at_ta": shape["max_30bp_at_ta"],
                     "edge_gc_diff": shape["edge_gc_diff"],
+                    "upstream_window_hint": upstream_window_hint(motifs),
                     "filter_reason": filter_reason,
                 }
             )

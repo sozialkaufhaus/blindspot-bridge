@@ -162,6 +162,8 @@ def test_aperiodicity_structure_rescue_and_helix_phasing(tmp_path):
     assert cands[0]["entropy"] < 1.65
     assert cands[0]["has_atract"] is True
     assert cands[0]["at_ta_ratio"] >= 1.0
+    assert cands[0]["max_30bp_at_ta"] >= 1.0
+    assert "e8.5-e10.5" in cands[0]["upstream_window_hint"]
     shape = dna_shape_profile("GCGAAATTCGCG")
     assert shape["has_atract"] is True
     assert shape["edge_gc_diff"] is not None and shape["edge_gc_diff"] > 0.5
