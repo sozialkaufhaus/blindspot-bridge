@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import sys
 
-from .bridge import extract_encode_region, run_bridge, score_bed_file
+from .bridge import CACHE_DIR, extract_encode_region, run_bridge, score_bed_file
 
 SERVER_INFO = {"name": "blindspot-bridge", "version": "0.2.0"}
 PROTOCOL_VERSION = "2024-11-05"
@@ -113,11 +114,16 @@ def _call_tool(name: str, args: dict) -> dict:
             gene = str(args.get("gene", "")).strip().upper()
             if not gene:
                 return {"isError": True, "content": [{"type": "text", "text": "Missing required argument 'gene' (e.g. 'PBX1')."}]}
-            res = run_bridge(
-                gene,
-                k=int(args.get("k", 18)),
-                flank=int(args.get("flank", 10000)),
-            )
+            cached_path = os.path.join(CACHE_DIR, f"{gene}_blindspots.json")
+            if os.path.exists(cached_path) and int(args.get("k", 18)) == 18 and int(args.get("flank", 10000)) == 10000:
+                with open(cached_path, "r", encoding="utf-8") as cf:
+                    res = json.load(cf)
+            else:
+                res = run_bridge(
+                    gene,
+                    k=int(args.get("k", 18)),
+                    flank=int(args.get("flank", 10000)),
+                )
         elif name == "score_bed_regions":
             bed_path = str(args.get("bed_path", "")).strip()
             if not bed_path:
