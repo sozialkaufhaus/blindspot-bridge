@@ -2,6 +2,7 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sozialkaufhaus/blindspot-bridge/blob/main/notebooks/blindspot_bridge_colab.ipynb)
 [![DOI](https://zenodo.org/badge/github/1486122375.svg)](https://doi.org/10.5281/zenodo.24942189)
+[![Hugging Face Spaces](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Live%20Web%20App-blue)](https://huggingface.co/spaces/ssnycmachtauge/blindspot-bridge)
 
 A lightweight, zero-download Python tool (Windows/Linux/macOS & Colab) that queries **Ensembl REST**, **UCSC `phyloP`**, **ENCODE cCRE / DNase / TF ChIP-seq**, and **ClinVar** live for any gene locus, region, or BED file — without downloading multi-GB BigWig/BigBed files or compiling `pyBigWig`.
 
