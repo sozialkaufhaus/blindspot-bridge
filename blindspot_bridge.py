@@ -16,7 +16,9 @@ import argparse
 import csv
 import json
 import os
+import sqlite3
 import time
+import urllib.error
 import urllib.request
 
 from deep_600m_meis2 import find_palindromes
@@ -78,8 +80,8 @@ def export_blindspot_reports(results: list[dict], base_name: str, genome: str = 
 
     tsv_fields = [
         "gene", "genome", "coord", "length", "phylo_avg", "phylo_max",
-        "encode_ccre", "ensembl_reg", "blindspot", "var_total", "clin_count",
-        "motifs", "ucsc_url",
+        "encode_ccre", "ensembl_reg", "rmsk_count", "blindspot",
+        "var_total", "clin_count", "motifs", "ucsc_url",
     ]
     with open(out_tsv, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=tsv_fields, delimiter="\t")
@@ -94,6 +96,7 @@ def export_blindspot_reports(results: list[dict], base_name: str, genome: str = 
                 "phylo_max": r["phylo_max"],
                 "encode_ccre": r["encode_ccre"],
                 "ensembl_reg": r["ensembl_reg"],
+                "rmsk_count": r.get("rmsk_count", 0),
                 "blindspot": r["blindspot"],
                 "var_total": r.get("var_total", 0),
                 "clin_count": r.get("clin_count", 0),
@@ -166,6 +169,7 @@ def ensembl_variation_check(chrom_bare: str, s: int, e: int) -> tuple[int, int, 
         return 0, 0, []
 
 CACHE_DIR = "bridge_cache"
+API_CACHE_DB = os.path.join(CACHE_DIR, "api_cache.sqlite")
 
 MOTIFS = {
     "MEIS (TGACAG)": ("TGACAG", "CTGTCA"),
@@ -176,17 +180,59 @@ MOTIFS = {
 }
 
 
-def get_json(url: str) -> dict | list:
-    for attempt in range(3):
+def _cache_conn() -> sqlite3.Connection:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    conn = sqlite3.connect(API_CACHE_DB)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS http_cache (url TEXT PRIMARY KEY, payload TEXT NOT NULL, fetched_at REAL NOT NULL)"
+    )
+    return conn
+
+
+def get_json(url: str, max_retries: int = 5, use_cache: bool = True) -> dict | list:
+    """Fragt JSON-APIs mit lokalem SQLite-Cache & Exponential-Backoff (HTTP 429/5xx) ab."""
+    if use_cache:
+        with _cache_conn() as conn:
+            row = conn.execute("SELECT payload FROM http_cache WHERE url = ?", (url,)).fetchone()
+            if row:
+                return json.loads(row[0])
+
+    for attempt in range(max_retries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "blindspot-bridge/0.1"})
             with urllib.request.urlopen(req, timeout=45) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            if attempt == 2:
+                raw = resp.read().decode("utf-8")
+                data = json.loads(raw)
+                if use_cache:
+                    with _cache_conn() as conn:
+                        conn.execute(
+                            "INSERT OR REPLACE INTO http_cache (url, payload, fetched_at) VALUES (?, ?, ?)",
+                            (url, raw, time.time()),
+                        )
+                return data
+        except urllib.error.HTTPError as err:
+            if attempt == max_retries - 1 or err.code not in (429, 500, 502, 503, 504):
                 raise
-            time.sleep(2.0)
+            retry_after = err.headers.get("Retry-After") if err.headers else None
+            wait = float(retry_after) if retry_after and retry_after.isdigit() else (2.0 ** attempt)
+            time.sleep(min(wait, 30.0))
+        except Exception:
+            if attempt == max_retries - 1:
+                raise
+            time.sleep(min(2.0 ** attempt, 16.0))
     return {}
+
+
+def ucsc_rmsk_check(chrom: str, s: int, e: int, genome: str = "hg38") -> list[str]:
+    """Prüft per UCSC RepeatMasker (rmsk), ob eine Region bekannte Repeats enthält."""
+    try:
+        data = get_json(
+            f"https://api.genome.ucsc.edu/getData/track?genome={genome};track=rmsk;chrom={chrom};start={s - 1};end={e}"
+        )
+        items = data.get("rmsk", []) if isinstance(data, dict) else []
+        return sorted({f"{it.get('repName', '?')}({it.get('repClass', '?')})" for it in items})
+    except Exception:
+        return []
 
 
 def lookup_gene(species: str, symbol: str) -> dict:
@@ -311,7 +357,8 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
             continue
 
         avg_p, max_p, ccre = ucsc_check_safe(f"chr{h_info['chrom']}", abs_s, abs_e)
-        is_blind = (not in_reg and ccre == 0)
+        rmsk = ucsc_rmsk_check(f"chr{h_info['chrom']}", abs_s, abs_e, genome="hg38")
+        is_blind = (not in_reg and ccre == 0 and len(rmsk) == 0)
         var_total, clin_count, clin_details = (
             ensembl_variation_check(h_info["chrom"], abs_s, abs_e) if is_blind else (0, 0, [])
         )
@@ -324,6 +371,8 @@ def run_bridge(gene: str, k: int = 18, flank: int = 10000, max_span: int = 35000
                 "length": e - s,
                 "ensembl_reg": in_reg,
                 "encode_ccre": ccre,
+                "rmsk_count": len(rmsk),
+                "rmsk_repeats": rmsk,
                 "phylo_avg": round(avg_p, 2),
                 "phylo_max": round(max_p, 2),
                 "var_total": var_total,
@@ -398,7 +447,8 @@ def score_bed_file(bed_path: str, label: str | None = None, genome: str = "hg38"
 
         in_reg = isinstance(regs, list) and len(regs) > 0
         avg_p, max_p, ccre = ucsc_check_safe(chrom_ucsc, abs_s, abs_e, genome=genome)
-        is_blind = (not in_reg and ccre == 0)
+        rmsk = ucsc_rmsk_check(chrom_ucsc, abs_s, abs_e, genome=genome)
+        is_blind = (not in_reg and ccre == 0 and len(rmsk) == 0)
         var_total, clin_count, clin_details = (
             ensembl_variation_check(chrom_bare, abs_s, abs_e) if (is_blind and genome == "hg38") else (0, 0, [])
         )
@@ -411,6 +461,8 @@ def score_bed_file(bed_path: str, label: str | None = None, genome: str = "hg38"
                 "length": abs_e - abs_s + 1,
                 "ensembl_reg": in_reg,
                 "encode_ccre": ccre,
+                "rmsk_count": len(rmsk),
+                "rmsk_repeats": rmsk,
                 "phylo_avg": round(avg_p, 2),
                 "phylo_max": round(max_p, 2),
                 "var_total": var_total,

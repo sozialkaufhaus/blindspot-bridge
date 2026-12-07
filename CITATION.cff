@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use blindspot-bridge in your research, please cite it using this metadata."
+title: "blindspot-bridge: Lightweight 2-Bit Comparative Genomics & Regulatory Annotation Bridge"
+version: 0.1.0
+date-released: 2026-12-06
+license: MIT
+repository-code: "https://github.com/sozialkaufhaus/blindspot-bridge"
+authors:
+  - alias: "sozialkaufhaus"
+keywords:
+  - bioinformatics
+  - comparative-genomics
+  - encode-ccre
+  - phylop
+  - ucsc-api
+  - ensembl-api
+  - conserved-noncoding-elements
