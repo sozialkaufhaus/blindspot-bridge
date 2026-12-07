@@ -515,12 +515,20 @@ def extract_encode_region(region_str: str, genome: str = "hg38") -> dict:
     s_str, e_str = coords.split("-")
     s, e = int(s_str), int(e_str)
 
-    tracks: dict[str, list] = {"encodeCcreCombined": [], "wgEncodeRegDnaseClustered": [], "encRegTfbsClustered": []}
-    for key_out, track_name in [
+    tracks: dict[str, list] = {
+        "encodeCcreCombined": [],
+        "wgEncodeRegDnaseClustered": [],
+        "encRegTfbsClustered": [],
+        "geneHancerRegElementsDoubleElite": [],
+    }
+    track_pairs = [
         ("encodeCcreCombined", cfg["ccre_track"]),
         ("wgEncodeRegDnaseClustered", cfg["dnase_track"]),
         ("encRegTfbsClustered", cfg["tf_track"]),
-    ]:
+    ]
+    if genome == "hg38":
+        track_pairs.append(("geneHancerRegElementsDoubleElite", "geneHancerRegElementsDoubleElite"))
+    for key_out, track_name in track_pairs:
         if not track_name:
             continue
         url = f"https://api.genome.ucsc.edu/getData/track?genome={genome};track={track_name};chrom={chrom_ucsc};start={s};end={e}"
@@ -542,6 +550,8 @@ def extract_encode_region(region_str: str, genome: str = "hg38") -> dict:
     print(f"  ENCODE ChIP-seq TFs (TfbsClustered):      {len(tracks['encRegTfbsClustered'])} Treffer ({len(tfs)} Faktoren)")
     if tfs:
         print(f"    Faktoren (Auswahl): {', '.join(tfs[:18])}{'…' if len(tfs) > 18 else ''}")
+    if genome == "hg38":
+        print(f"  GeneHancer Double Elite:                  {len(tracks['geneHancerRegElementsDoubleElite'])} Treffer")
     print(f"  Ensembl Regulatory:                       {len(ens_reg)} Treffer")
 
     safe_name = f"{genome}_{chrom_ucsc}_{s}_{e}_encode_region.json"
@@ -553,6 +563,7 @@ def extract_encode_region(region_str: str, genome: str = "hg38") -> dict:
         "encodeCcreCombined": tracks["encodeCcreCombined"],
         "wgEncodeRegDnaseClustered": tracks["wgEncodeRegDnaseClustered"],
         "encRegTfbsClustered": tracks["encRegTfbsClustered"],
+        "geneHancerRegElementsDoubleElite": tracks["geneHancerRegElementsDoubleElite"],
         "ensembl_regulatory": ens_reg,
         "tf_factors": tfs,
     }
