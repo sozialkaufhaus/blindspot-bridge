@@ -177,6 +177,9 @@ MOTIFS = {
     "HOX-Kern (ATTA/TAAT)": ("ATTA", "TAAT"),
     "SOX/TCF (CTTTGTT)": ("CTTTGTT", "AACAAAG"),
     "TATA-Box (TATAAAA)": ("TATAAAA", "TTTTATA"),
+    "CTCF-Isolator (CCACTAG)": ("CCACTAG", "CTAGTGG"),
+    "CTCF-3D (CCAGCAG)": ("CCAGCAG", "CTGCTGG"),
+    "RBFOX-Spleiß (TGCATG)": ("TGCATG", "CATGCA"),
 }
 
 
@@ -307,6 +310,8 @@ def detect_motifs(seq: str) -> list[str]:
     pals = find_palindromes(seq, min_len=6)
     if pals:
         found.append(f"Palindrom({','.join(pals)})")
+        if any(len(p) >= 8 for p in pals):
+            found.append("Hairpin-RNA-Kandidat")
     return found
 
 

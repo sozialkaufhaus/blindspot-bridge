@@ -23,6 +23,8 @@ DEV_MOTIFS = {
     "HOX-Kern (ATTA/TAAT)": ("ATTA", "TAAT"),
     "SOX/TCF (CTTTGTT)": ("CTTTGTT", "AACAAAG"),
     "TATA-Box (TATAAAA)": ("TATAAAA", "TTTTATA"),
+    "CTCF-Isolator (CCACTAG)": ("CCACTAG", "CTAGTGG"),
+    "RBFOX-Spleiß (TGCATG)": ("TGCATG", "CATGCA"),
 }
 
 

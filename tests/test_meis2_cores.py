@@ -54,9 +54,12 @@ def test_kmer_merge_complexity_and_motifs():
     assert is_low_complexity("AAAAAAAAAAAAAAAAAAAA")
     assert not is_low_complexity("TGACAGATTAATGCCATTAA")
 
-    motifs = bb.detect_motifs("GGTGACAGCCATTAATTTT")
+    motifs = bb.detect_motifs("GGTGACAGCCATTAATTTTCCACTAGTGCATGTTAATTAA")
     assert "MEIS (TGACAG)" in motifs
     assert "DLX/HOX (ATTAAT/TAATTA)" in motifs
+    assert "CTCF-Isolator (CCACTAG)" in motifs
+    assert "RBFOX-Spleiß (TGCATG)" in motifs
+    assert "Hairpin-RNA-Kandidat" in motifs
     assert len(find_palindromes("TTTAATTAAA", min_len=6)) >= 1
 
 
