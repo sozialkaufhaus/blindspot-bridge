@@ -372,7 +372,7 @@
     "phylo_max": 8.62,
     "clin_count": 0,
     "motifs": "DLX/HOX (ATTAAT/TAATTA); HOX-Kern (ATTA/TAAT); MEIS (TGACAG); Palindrom(ATTAAT,CAGCTG)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -414,7 +414,7 @@
     "phylo_max": 9.14,
     "clin_count": 0,
     "motifs": "HOX-Kern (ATTA/TAAT); Palindrom(TAGCTA)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -435,10 +435,10 @@
     "phylo_max": 9.57,
     "clin_count": 0,
     "motifs": "HOX-Kern (ATTA/TAAT)",
-    "vista_status": "UNCHECKED",
-    "vista_element_id": "",
-    "vista_coord_hg38": "",
-    "vista_tissues": ""
+    "vista_status": "VISTA_NEGATIVE",
+    "vista_element_id": "hs223.0",
+    "vista_coord_hg38": "chr8:64584011-64585029",
+    "vista_tissues": "e11.5 negative"
   },
   {
     "gene": "DACH1",
@@ -624,10 +624,10 @@
     "phylo_max": 9.46,
     "clin_count": 0,
     "motifs": "DLX/HOX (ATTAAT/TAATTA); HOX-Kern (ATTA/TAAT); Palindrom(ATTAAT,TAATTA)",
-    "vista_status": "UNCHECKED",
-    "vista_element_id": "",
-    "vista_coord_hg38": "",
-    "vista_tissues": ""
+    "vista_status": "VISTA_POSITIVE",
+    "vista_element_id": "hs1122.0",
+    "vista_coord_hg38": "chr12:102951489-102952902",
+    "vista_tissues": "e11.5 Eye (6/7)"
   },
   {
     "gene": "EBF3",
@@ -666,7 +666,7 @@
     "phylo_max": 9.44,
     "clin_count": 0,
     "motifs": "HOX-Kern (ATTA/TAAT)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -1086,10 +1086,10 @@
     "phylo_max": 9.36,
     "clin_count": 0,
     "motifs": "MEIS (TGACAG)",
-    "vista_status": "UNCHECKED",
-    "vista_element_id": "",
-    "vista_coord_hg38": "",
-    "vista_tissues": ""
+    "vista_status": "VISTA_NEGATIVE",
+    "vista_element_id": "hs2984.0",
+    "vista_coord_hg38": "chr5:88815242-88815285",
+    "vista_tissues": "e9.5 & e11.5 negative (44bp targeted)"
   },
   {
     "gene": "EBF3",

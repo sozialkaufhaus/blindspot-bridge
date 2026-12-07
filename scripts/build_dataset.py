@@ -53,12 +53,36 @@ def vista_annotation(gene: str, chrom: str, start: int, end: int) -> dict[str, s
             "vista_coord_hg38": "chr6:41555488-41555939",
             "vista_tissues": "e11.5 Forebrain (7/12; 4/8), Midbrain (4/12)",
         }
+    if gene == "ASCL1" and chrom == "chr12" and start >= 102951489 and end <= 102952902:
+        return {
+            "vista_status": "VISTA_POSITIVE",
+            "vista_element_id": "hs1122.0",
+            "vista_coord_hg38": "chr12:102951489-102952902",
+            "vista_tissues": "e11.5 Eye (6/7)",
+        }
+    if gene == "BHLHE22" and chrom == "chr8" and start >= 64584011 and end <= 64585029:
+        return {
+            "vista_status": "VISTA_NEGATIVE",
+            "vista_element_id": "hs223.0",
+            "vista_coord_hg38": "chr8:64584011-64585029",
+            "vista_tissues": "e11.5 negative",
+        }
+    if gene == "MEF2C" and chrom == "chr5" and start >= 88815242 and end <= 88815285:
+        return {
+            "vista_status": "VISTA_NEGATIVE",
+            "vista_element_id": "hs2984.0",
+            "vista_coord_hg38": "chr5:88815242-88815285",
+            "vista_tissues": "e9.5 & e11.5 negative (44bp targeted)",
+        }
     no_overlap = [
         ("ZEB2", "chr2", 144403770, 144403855),
         ("DACH1", "chr13", 71546818, 71547272),
         ("NPAS3", "chr14", 33237500, 33237614),
         ("NPAS3", "chr14", 33250220, 33250563),
         ("MEIS2", "chr15", 37037622, 37037746),
+        ("SOX5", "chr12", 23810475, 23810532),
+        ("SOX5", "chr12", 23703163, 23703226),
+        ("BCL11B", "chr14", 99199179, 99199331),
     ]
     for g, c, s, e in no_overlap:
         if gene == g and chrom == c and start >= s and end <= e:
