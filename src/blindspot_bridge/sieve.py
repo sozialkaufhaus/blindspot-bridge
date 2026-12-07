@@ -138,25 +138,37 @@ def extract_ref_hash_set(fasta_path: str, k: int = 18, w: int = 8) -> set[int]:
 
 def sieve_fastas(
     target_fasta: str,
-    ref_fastas: list[str],
+    ref_fastas: list[str] | None = None,
     out_bed: str = "sieve_candidates.bed",
     k: int = 18,
     w: int = 8,
     min_entropy: float = 1.65,
     max_gap: int = 5,
+    exclude_fastas: list[str] | None = None,
 ) -> tuple[str, list[dict]]:
-    """Führt den 3-Stufen-Trichter über Target + beliebige Vergleichs-FASTAs aus."""
-    if not ref_fastas:
-        raise ValueError("Mindestens eine Vergleichs-FASTA (--refs) erforderlich.")
+    """Führt den 3-Stufen-Trichter aus (Schnittmenge über ref_fastas minus exclude_fastas)."""
+    refs = list(ref_fastas or [])
+    excludes = list(exclude_fastas or [])
+    if not refs and not excludes:
+        raise ValueError("Mindestens eine Vergleichs-FASTA (--refs oder --exclude-refs) erforderlich.")
 
-    common_hashes = extract_ref_hash_set(ref_fastas[0], k=k, w=w)
-    for ref in ref_fastas[1:]:
-        common_hashes &= extract_ref_hash_set(ref, k=k, w=w)
+    keep_hashes: set[int] | None = None
+    if refs:
+        keep_hashes = extract_ref_hash_set(refs[0], k=k, w=w)
+        for ref in refs[1:]:
+            keep_hashes &= extract_ref_hash_set(ref, k=k, w=w)
+
+    exclude_hashes: set[int] = set()
+    for ex in excludes:
+        exclude_hashes |= extract_ref_hash_set(ex, k=k, w=w)
+    if keep_hashes is not None:
+        keep_hashes -= exclude_hashes
 
     candidates: list[dict] = []
     for chrom, seq in iter_fasta_records(target_fasta):
         mins = extract_canonical_minimizers(seq, k=k, w=w)
-        hit_starts = sorted({pos for h in (set(mins.keys()) & common_hashes) for pos in mins[h]})
+        matched_hashes = (set(mins.keys()) & keep_hashes) if keep_hashes is not None else (set(mins.keys()) - exclude_hashes)
+        hit_starts = sorted({pos for h in matched_hashes for pos in mins[h]})
         if not hit_starts:
             continue
 
@@ -195,23 +207,35 @@ def sieve_fastas(
             score = min(1000, int(round(c["entropy"] * 500)))
             bf.write(f"{c['chrom']}\t{c['start']}\t{c['end']}\tSIEVE_{idx}_H{c['entropy']}\t{score}\t.\n")
 
+    mode_info = f"keep={len(refs)} / exclude={len(excludes)}"
     print(
-        f"3-Stufen-Trichter: {len(common_hashes)} gemeinsame Minimizer aus {len(ref_fastas)} Refs | "
-        f"{len(candidates)} komplexe Kandidaten (H >= {min_entropy}) -> {out_bed}"
+        f"3-Stufen-Trichter ({mode_info}): {len(candidates)} komplexe Kandidaten "
+        f"(H >= {min_entropy}) -> {out_bed}"
     )
     return out_bed, candidates
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="3-Stufen-Trichter: Multi-Spezies 2-Bit-Minimizer + Entropie-Vorfilter")
+    parser = argparse.ArgumentParser(description="3-Stufen-Trichter: Multi-Spezies 2-Bit-Minimizer + Entropie-/Differenzfilter")
     parser.add_argument("--target", required=True, help="Ziel-FASTA (.fa / .fa.gz)")
-    parser.add_argument("--refs", nargs="+", required=True, help="Vergleichs-FASTAs (z.B. huhn.fa.gz zebrafisch.fa.gz maus.fa.gz)")
+    parser.add_argument("--refs", nargs="+", default=None, help="Arten, in denen der Kern vorkommen muss (Schnittmenge)")
+    parser.add_argument("--exclude-refs", nargs="+", default=None, help="Arten, in denen der Kern FEHLEN muss (Mengendifferenz / Verlust-Modus)")
     parser.add_argument("--out", default="sieve_candidates.bed", help="Ausgabe-BED-Datei")
     parser.add_argument("--k", type=int, default=18, help="k-mer-Länge (Standard: 18)")
     parser.add_argument("--w", type=int, default=8, help="Minimizer-Fenster (Standard: 8)")
     parser.add_argument("--min-entropy", type=float, default=1.65, help="Minimale Shannon-Entropie (Standard: 1.65)")
     args = parser.parse_args()
-    sieve_fastas(args.target, args.refs, out_bed=args.out, k=args.k, w=args.w, min_entropy=args.min_entropy)
+    if not args.refs and not args.exclude_refs:
+        parser.error("Mindestens --refs oder --exclude-refs erforderlich.")
+    sieve_fastas(
+        args.target,
+        args.refs,
+        out_bed=args.out,
+        k=args.k,
+        w=args.w,
+        min_entropy=args.min_entropy,
+        exclude_fastas=args.exclude_refs,
+    )
 
 
 if __name__ == "__main__":

@@ -70,3 +70,31 @@ def test_bridge_sieve_and_score_integration(tmp_path, monkeypatch):
         res = bb.sieve_and_score(str(t_fa), [str(r_fa)], label="TEST_SIEVE", genome="hg38", k=14)
     assert res == [{"blindspot": True}]
     m.assert_called_once()
+
+
+def test_lineage_loss_exclude_refs_mode(tmp_path):
+    """Verify (target ∩ keep_refs) - exclude_refs finds fish-retained elements lost in tetrapods."""
+    fish_only_cne = "CTTTGTTGGCCATTAAGTGACAGCCAG"
+    shared_cne = "TGACAGATTAATGCCATTAAGGCCTTAGA"
+
+    zebrafish = tmp_path / "zebrafish.fa"
+    gar = tmp_path / "gar.fa"
+    mouse = tmp_path / "mouse.fa"
+
+    zebrafish.write_text(f">chr1\nAAAA{fish_only_cne}TTTT{shared_cne}CCCC\n", encoding="utf-8")
+    gar.write_text(f">chr2\nGGGG{fish_only_cne}AAAA{shared_cne}TTTT\n", encoding="utf-8")
+    mouse.write_text(f">chr3\nCCCC{shared_cne}GGGG\n", encoding="utf-8")
+
+    out_bed = tmp_path / "fish_lost_in_tetrapods.bed"
+    _bed, candidates = sieve_fastas(
+        str(zebrafish),
+        ref_fastas=[str(gar)],
+        exclude_fastas=[str(mouse)],
+        out_bed=str(out_bed),
+        k=14,
+        w=4,
+        min_entropy=1.65,
+    )
+    assert len(candidates) == 1
+    assert candidates[0]["start"] < 35
+    assert "SOX/TCF (CTTTGTT)" in candidates[0]["motifs"] or "MEIS (TGACAG)" in candidates[0]["motifs"]
