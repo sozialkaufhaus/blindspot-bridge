@@ -13,6 +13,7 @@ CACHE_DIR = Path("bridge_cache")
 OUT_DIR = Path("data")
 SKIP_PREFIXES = {"CNEFINDER_DEMO", "GBX2_SPACED_TOP", "SHH_TETRAPOD_ONLY"}
 MIN_APERIODICITY = 0.30
+MIN_PHYLOP = 5.0
 
 
 def parse_coord(coord: str) -> tuple[str, int, int]:
@@ -95,7 +96,12 @@ def main() -> None:
             seq = str(item.get("seq", ""))
             aperiod = round(min_aperiodicity(seq), 3)
             raw_bs = bool(item.get("blindspot", False))
-            clean_bs = raw_bs and (aperiod >= MIN_APERIODICITY)
+            phylo_avg = item.get("phylo_avg")
+            clean_bs = (
+                raw_bs
+                and (aperiod >= MIN_APERIODICITY)
+                and (phylo_avg is not None and float(phylo_avg) >= MIN_PHYLOP)
+            )
             if raw_bs and not clean_bs:
                 filtered_repeats += 1
             if clean_bs:

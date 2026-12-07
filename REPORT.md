@@ -11,12 +11,12 @@
 
 `blindspot-bridge` combines fast 2-bit sequence matching across vertebrate genomes (Human, Mouse, Chicken, Zebrafish) with automated regulatory cross-checks (`Ensembl Regulatory`, `ENCODE cCRE`, `RepeatMasker`, `UCSC phyloP100way`, `ClinVar`, `GeneHancer Double Elite`, `ENCODE DNaseClustered`, `ENCODE TFBS ChIP`, and `VISTA Enhancer Browser`).
 
-Across **39 core human genes** in the curated catalog ([`data/`](data/)), the pipeline identified:
-- **235** ultra-conserved non-coding islands (`>= 18 bp`, 100% 4-species identity, `Exons = 0`),
-- **114** clean regulatory **blindspots** (`Ensembl Regulatory = false`, `ENCODE cCRE = 0`, `aperiodicity >= 0.30`; 4 hidden simple-repeat outliers filtered),
-- **57** clustered blindspot loci (`<= 500 bp` gap).
+Across **55 human genes** in the expanded curated catalog ([`data/`](data/)), the pipeline identified:
+- **261** ultra-conserved non-coding islands (`>= 18 bp`, `Exons = 0`),
+- **121** clean high-conservation regulatory **blindspots** (`Ensembl Regulatory = false`, `ENCODE cCRE = 0`, `aperiodicity >= 0.30`, `phyloP >= 5.0`; 8 low-complexity or low-`phyloP` outliers filtered, including the 2 weak `FOXG1` `±250 kb` hits `phyloP = 0.09–0.37`),
+- **61** clustered blindspot loci (`<= 500 bp` gap), including newly discovered clusters in **`SOX5`** (`chr12:23810475..23810532`, `57 bp`, `phyloP 7.14`, `DLX/HOX + MEIS`), **`BCL11B`** (`chr14:99199179..99199331`, `49 bp`, `phyloP 6.84`), **`ASCL1`** (`chr12:102951995..102952219`, `39 bp`, `phyloP 7.07`, `DLX/HOX`), and **`MEF2C`** (`chr5:88815264..88815283`, `20 bp`, `phyloP 6.94`, `MEIS`).
 
-An additional batch of 6 clinical neurodevelopmental genes (`FOXG1`, `TCF4`, `SOX11`, `ANKRD11`, `GRIN2A`, `CTNNB1`) at default `±10 kb` flank yielded `0` blindspots (`TCF4` had 2 simple-repeat islands filtered by RepeatMasker; an extended `±250 kb` scan around `FOXG1` found 2 weak low-`phyloP` loci at `chr14:28538360..28538438`, `phyloP` avg `0.09–0.37`).
+*(Note: Sequence-rule & ClinVar summary statistics below were measured on the 39-gene / 114-blindspot core set prior to adding the final 10-gene TF batch.)*
 
 ---
 
