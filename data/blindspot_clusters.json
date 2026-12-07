@@ -36,7 +36,7 @@
     "phylo_max": 9.6,
     "clin_count": 0,
     "motifs": "DLX/HOX (ATTAAT/TAATTA); HOX-Kern (ATTA/TAAT); Palindrom(ATTAAT); Palindrom(TTTTATAAAA,CATTAATG); TATA-Box (TATAAAA)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -57,10 +57,10 @@
     "phylo_max": 9.6,
     "clin_count": 0,
     "motifs": "HOX-Kern (ATTA/TAAT)",
-    "vista_status": "UNCHECKED",
-    "vista_element_id": "",
-    "vista_coord_hg38": "",
-    "vista_tissues": ""
+    "vista_status": "VISTA_POSITIVE",
+    "vista_element_id": "hs188.0",
+    "vista_coord_hg38": "chr13:71771848-71774098",
+    "vista_tissues": "e11.5 Eye (3/23)"
   },
   {
     "gene": "EBF3",
@@ -99,10 +99,10 @@
     "phylo_max": 9.6,
     "clin_count": 0,
     "motifs": "DLX/HOX (ATTAAT/TAATTA); HOX-Kern (ATTA/TAAT); MEIS (TGACAG); Palindrom(TTTAATTAAA)",
-    "vista_status": "UNCHECKED",
-    "vista_element_id": "",
-    "vista_coord_hg38": "",
-    "vista_tissues": ""
+    "vista_status": "VISTA_POSITIVE",
+    "vista_element_id": "hs137.0",
+    "vista_coord_hg38": "chr13:71726717-71728802",
+    "vista_tissues": "e12.5 Hindbrain (3/3) [note: short hs2950.0 sub-fragment negative at e12.5]"
   },
   {
     "gene": "EBF3",
@@ -141,7 +141,7 @@
     "phylo_max": 9.21,
     "clin_count": 0,
     "motifs": "DLX/HOX (ATTAAT/TAATTA); HOX-Kern (ATTA/TAAT); MEIS (TGACAG); Palindrom(TAATTA,TTATAA,TAATTA); TATA-Box (TATAAAA)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -246,7 +246,7 @@
     "phylo_max": 7.96,
     "clin_count": 0,
     "motifs": "HOX-Kern (ATTA/TAAT)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -267,7 +267,7 @@
     "phylo_max": 9.6,
     "clin_count": 0,
     "motifs": "DLX/HOX (ATTAAT/TAATTA); HOX-Kern (ATTA/TAAT); Palindrom(ATTAAT)",
-    "vista_status": "UNCHECKED",
+    "vista_status": "VISTA_NO_OVERLAP",
     "vista_element_id": "",
     "vista_coord_hg38": "",
     "vista_tissues": ""
@@ -1170,10 +1170,10 @@
     "phylo_max": 9.06,
     "clin_count": 0,
     "motifs": "HOX-Kern (ATTA/TAAT)",
-    "vista_status": "UNCHECKED",
-    "vista_element_id": "",
-    "vista_coord_hg38": "",
-    "vista_tissues": ""
+    "vista_status": "VISTA_POSITIVE",
+    "vista_element_id": "hs281.0; hs2834.0",
+    "vista_coord_hg38": "chr6:41555488-41555939",
+    "vista_tissues": "e11.5 Forebrain (7/12; 4/8), Midbrain (4/12)"
   },
   {
     "gene": "FOXP2",

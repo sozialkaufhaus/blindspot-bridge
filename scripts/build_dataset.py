@@ -23,7 +23,7 @@ def parse_coord(coord: str) -> tuple[str, int, int]:
 
 
 def vista_annotation(gene: str, chrom: str, start: int, end: int) -> dict[str, str]:
-    """Attach manually verified VISTA Enhancer Browser results."""
+    """Attach manually verified VISTA Enhancer Browser results (hg38)."""
     if gene == "EBF3" and chrom == "chr10" and start >= 129892826 and end <= 129894584:
         return {
             "vista_status": "VISTA_POSITIVE",
@@ -31,13 +31,42 @@ def vista_annotation(gene: str, chrom: str, start: int, end: int) -> dict[str, s
             "vista_coord_hg38": "chr10:129892826-129894584",
             "vista_tissues": "e11.5 Hindbrain (5/5); e12.5 Midbrain (2/2), Hindbrain (2/2)",
         }
-    if gene == "ZEB2" and chrom == "chr2" and start >= 144403770 and end <= 144403855:
+    if gene == "DACH1" and chrom == "chr13" and start >= 71771848 and end <= 71774098:
         return {
-            "vista_status": "VISTA_NO_OVERLAP",
-            "vista_element_id": "",
-            "vista_coord_hg38": "",
-            "vista_tissues": "",
+            "vista_status": "VISTA_POSITIVE",
+            "vista_element_id": "hs188.0",
+            "vista_coord_hg38": "chr13:71771848-71774098",
+            "vista_tissues": "e11.5 Eye (3/23)",
         }
+    if gene == "DACH1" and chrom == "chr13" and start >= 71726717 and end <= 71728802:
+        return {
+            "vista_status": "VISTA_POSITIVE",
+            "vista_element_id": "hs137.0",
+            "vista_coord_hg38": "chr13:71726717-71728802",
+            "vista_tissues": "e12.5 Hindbrain (3/3) [note: short hs2950.0 sub-fragment negative at e12.5]",
+        }
+    if gene == "FOXP4" and chrom == "chr6" and start >= 41555488 and end <= 41555939:
+        return {
+            "vista_status": "VISTA_POSITIVE",
+            "vista_element_id": "hs281.0; hs2834.0",
+            "vista_coord_hg38": "chr6:41555488-41555939",
+            "vista_tissues": "e11.5 Forebrain (7/12; 4/8), Midbrain (4/12)",
+        }
+    no_overlap = [
+        ("ZEB2", "chr2", 144403770, 144403855),
+        ("DACH1", "chr13", 71546818, 71547272),
+        ("NPAS3", "chr14", 33237500, 33237614),
+        ("NPAS3", "chr14", 33250220, 33250563),
+        ("MEIS2", "chr15", 37037622, 37037746),
+    ]
+    for g, c, s, e in no_overlap:
+        if gene == g and chrom == c and start >= s and end <= e:
+            return {
+                "vista_status": "VISTA_NO_OVERLAP",
+                "vista_element_id": "",
+                "vista_coord_hg38": "",
+                "vista_tissues": "",
+            }
     return {
         "vista_status": "UNCHECKED",
         "vista_element_id": "",
