@@ -111,22 +111,28 @@ def _summarize_for_llm(name: str, res: object) -> object:
         }
     if name in ("scan_gene_blindspots", "score_bed_regions") and isinstance(res, list):
         blind = [r for r in res if r.get("blindspot")]
+        annotated = [r for r in res if not r.get("blindspot")]
         top = sorted(blind, key=lambda x: (-x.get("phylo_avg", 0), -x.get("length", 0)))[:20]
+        top_ann = sorted(annotated, key=lambda x: (-x.get("phylo_avg", 0), -x.get("length", 0)))[:5]
+
+        def _fmt_island(r: dict) -> dict:
+            return {
+                "coord": r.get("coord"),
+                "length": r.get("length"),
+                "phylo_avg": r.get("phylo_avg"),
+                "phylo_max": r.get("phylo_max"),
+                "encode_ccre": r.get("encode_ccre"),
+                "ensembl_reg": r.get("ensembl_reg"),
+                "clin_count": r.get("clin_count"),
+                "motifs": r.get("motifs"),
+                "ucsc_url": r.get("ucsc_url"),
+            }
+
         return {
             "total_noncoding_islands": len(res),
             "blindspot_count": len(blind),
-            "top_blindspots": [
-                {
-                    "coord": r.get("coord"),
-                    "length": r.get("length"),
-                    "phylo_avg": r.get("phylo_avg"),
-                    "phylo_max": r.get("phylo_max"),
-                    "clin_count": r.get("clin_count"),
-                    "motifs": r.get("motifs"),
-                    "ucsc_url": r.get("ucsc_url"),
-                }
-                for r in top
-            ],
+            "top_blindspots": [_fmt_island(r) for r in top],
+            "annotated_islands": [_fmt_island(r) for r in top_ann],
         }
     return res
 
