@@ -56,3 +56,9 @@ Siehe [docs/Forschungsdossier_MEIS2_und_450M_Kerne.md](docs/Forschungsdossier_ME
 - **Formal Verification (Lean 4):** [`proofs/BlindspotCore.lean`](proofs/BlindspotCore.lean)
 - **Mathematical Origin:** [`docs/ORIGIN_AND_MATHEMATICS.md`](docs/ORIGIN_AND_MATHEMATICS.md)
 - **Theory & 4D Geometry Repo:** [`sozialkaufhaus/4state-nature-geometry`](https://github.com/sozialkaufhaus/4state-nature-geometry) — separates the mathematical-philosophical scripts, 4D torus visualizations, and manifests from this bioinformatics tool.
+
+## MCP Server (`blindspot-mcp`)
+Zero-dependency stdio MCP server (compatible with LM Studio, Claude Desktop, VS Code Cline/Continue, and BioContextAI/MCPmed registries):
+- **Tools (8):** `scan_gene_blindspots`, `inspect_region_context`, `compare_gene_family`, `explain_blindspot_math`, `score_bed_regions`, `extract_encode_region`, `list_cached_genes`, `sieve_fastas`
+- **Prompts (2):** `discover_unannotated_enhancers`, `triage_clinical_bed_variants`
+- **Registry Metadata:** [`docs/MCP_REGISTRY_SUBMISSION.md`](docs/MCP_REGISTRY_SUBMISSION.md)

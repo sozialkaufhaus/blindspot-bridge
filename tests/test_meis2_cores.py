@@ -133,16 +133,22 @@ def test_meis2_reference_cores_documented():
 
 
 def test_mcp_server_tools_and_list_cached(tmp_path, monkeypatch):
-    """Verify all 5 MCP tools are registered and list_cached_genes works cleanly."""
+    """Verify all 8 MCP tools, prompts, math explanation, family ranking, and citation footer."""
     import blindspot_bridge.mcp_server as mcp
 
     monkeypatch.setattr(mcp, "CACHE_DIR", str(tmp_path))
-    (tmp_path / "MEIS2_blindspots.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "MEIS2_blindspots.json").write_text(
+        json.dumps([{"coord": "chr15:37087450..37087467", "length": 18, "phylo_avg": 8.28, "phylo_max": 9.96, "blindspot": True}]),
+        encoding="utf-8",
+    )
 
     tools_resp = mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
     names = {t["name"] for t in tools_resp["result"]["tools"]}
     assert names == {
         "scan_gene_blindspots",
+        "inspect_region_context",
+        "compare_gene_family",
+        "explain_blindspot_math",
         "score_bed_regions",
         "extract_encode_region",
         "list_cached_genes",
@@ -153,4 +159,30 @@ def test_mcp_server_tools_and_list_cached(tmp_path, monkeypatch):
         {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_cached_genes", "arguments": {}}}
     )
     payload = json.loads(call_resp["result"]["content"][0]["text"])
-    assert payload == {"cached_count": 1, "genes": ["MEIS2"]}
+    assert payload["cached_count"] == 1
+    assert payload["genes"] == ["MEIS2"]
+    assert "10.5281/zenodo.24942190" in payload["citation"]
+
+    math_resp = mcp.handle_request(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "explain_blindspot_math", "arguments": {"sequence": "TGACAGATTAATGCCATTAA"}}}
+    )
+    math_data = json.loads(math_resp["result"]["content"][0]["text"])
+    assert math_data["revcomp_involution_holds"] is True
+    assert math_data["registers_64bit_count"] == 1
+
+    fam_resp = mcp.handle_request(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "compare_gene_family", "arguments": {"genes": ["MEIS2"]}}}
+    )
+    fam_data = json.loads(fam_resp["result"]["content"][0]["text"])
+    assert fam_data["ranked_genes"][0]["blindspot_count"] == 1
+    assert "next_suggested_step" in fam_data
+
+    prompts_resp = mcp.handle_request({"jsonrpc": "2.0", "id": 5, "method": "prompts/list", "params": {}})
+    assert {p["name"] for p in prompts_resp["result"]["prompts"]} == {
+        "discover_unannotated_enhancers",
+        "triage_clinical_bed_variants",
+    }
+    p_get = mcp.handle_request(
+        {"jsonrpc": "2.0", "id": 6, "method": "prompts/get", "params": {"name": "discover_unannotated_enhancers", "arguments": {"gene": "MEIS2"}}}
+    )
+    assert "MEIS2" in p_get["result"]["messages"][0]["content"]["text"]

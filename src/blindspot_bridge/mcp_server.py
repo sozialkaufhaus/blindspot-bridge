@@ -12,12 +12,26 @@ import contextlib
 import json
 import os
 import sys
+import urllib.request
 
-from .bridge import CACHE_DIR, extract_encode_region, run_bridge, score_bed_file
-from .sieve import sieve_fastas
+from .bridge import (
+    CACHE_DIR,
+    GENOME_CONFIG,
+    detect_motifs,
+    ensembl_variation_check,
+    extract_encode_region,
+    get_json,
+    run_bridge,
+    score_bed_file,
+    ucsc_browser_url,
+    ucsc_check_safe,
+)
+from .scanner_2bit import BASE_TO_2BIT, pack_dna_2bit
+from .sieve import extract_canonical_minimizers, has_2bit_palindrome, shannon_entropy, sieve_fastas
 
 SERVER_INFO = {"name": "blindspot-bridge", "version": "0.2.0"}
 PROTOCOL_VERSION = "2024-11-05"
+CITATION_FOOTER = "blindspot-bridge v0.2.0 | DOI: 10.5281/zenodo.24942190 | Lean-4 verified 2-bit core (proofs/BlindspotCore.lean)"
 
 TOOLS = [
     {
@@ -29,8 +43,46 @@ TOOLS = [
                 "gene": {"type": "string", "description": "Human gene symbol (e.g. MEIS2, FOXP2, DACH1)"},
                 "k": {"type": "integer", "default": 18, "description": "k-mer length (default 18)"},
                 "flank": {"type": "integer", "default": 10000, "description": "Flank size in bp (default 10000)"},
+                "min_phylop": {"type": "number", "default": 0.0, "description": "Optional minimum phyloP average filter (e.g. 7.0)"},
             },
             "required": ["gene"],
+        },
+    },
+    {
+        "name": "inspect_region_context",
+        "description": "Zoom into a genomic coordinate: checks nearby genes, ClinVar variants, phyloP, ENCODE cCREs, 2-bit Shannon entropy, and palindromes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "chrom": {"type": "string", "description": "Chromosome (e.g. chr15 or 15)"},
+                "start": {"type": "integer", "description": "1-based start coordinate"},
+                "end": {"type": "integer", "description": "1-based end coordinate"},
+                "genome": {"type": "string", "default": "hg38", "description": "Reference genome (hg38, hg19, mm39, mm10)"},
+            },
+            "required": ["chrom", "start", "end"],
+        },
+    },
+    {
+        "name": "compare_gene_family",
+        "description": "Compare multiple genes (e.g. ['MEIS2', 'DACH1', 'PAX6']) and rank them by unmarked regulatory blindspot count and phyloP conservation.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "genes": {"type": "array", "items": {"type": "string"}, "description": "List of human gene symbols"},
+                "min_phylop": {"type": "number", "default": 0.0, "description": "Minimum phyloP average threshold"},
+            },
+            "required": ["genes"],
+        },
+    },
+    {
+        "name": "explain_blindspot_math",
+        "description": "Return exact 2-bit encoding (00,01,10,11), 64-bit register packing, canonical minimizer hashes, Shannon entropy, and reverse-complement involution check.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sequence": {"type": "string", "description": "DNA sequence (A/C/G/T)"},
+            },
+            "required": ["sequence"],
         },
     },
     {
@@ -133,8 +185,115 @@ def _summarize_for_llm(name: str, res: object) -> object:
             "blindspot_count": len(blind),
             "top_blindspots": [_fmt_island(r) for r in top],
             "annotated_islands": [_fmt_island(r) for r in top_ann],
+            "next_suggested_step": (
+                f"Call inspect_region_context for {top[0]['coord']} to check nearby genes, ClinVar variants, and 2-bit entropy."
+                if top
+                else "No unmarked blindspots found; inspect annotated_islands if you need known ENCODE/Ensembl elements."
+            ),
+            "citation": CITATION_FOOTER,
         }
+    if isinstance(res, dict) and "citation" not in res:
+        res = {**res, "citation": CITATION_FOOTER}
     return res
+
+
+PROMPTS = [
+    {
+        "name": "discover_unannotated_enhancers",
+        "description": "Scan a gene for 450M-year conserved non-coding blindspots (phyloP >= 7.5, ENCODE=0), zoom into the top candidate, and summarize embryonic motifs.",
+        "arguments": [{"name": "gene", "description": "Human gene symbol (default: MEIS2)", "required": False}],
+    },
+    {
+        "name": "triage_clinical_bed_variants",
+        "description": "Annotate a BED file of candidate/clinical regions against 450M-year conservation, ENCODE cCREs, RepeatMasker, and ClinVar.",
+        "arguments": [{"name": "bed_path", "description": "Path to hg38 BED file", "required": True}],
+    },
+]
+
+
+def _get_prompt(name: str, args: dict) -> dict:
+    if name == "discover_unannotated_enhancers":
+        gene = str(args.get("gene") or "MEIS2").strip().upper()
+        text = (
+            f"1. Call scan_gene_blindspots(gene='{gene}', min_phylop=7.5).\n"
+            f"2. If blindspots exist, call inspect_region_context on the top candidate.\n"
+            f"3. Summarize coordinates, phyloP scores, embryonic motifs (MEIS/DLX/HOX), ClinVar hits, and include the Zenodo DOI citation."
+        )
+        return {"description": f"Discover unannotated enhancers for {gene}", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+    if name == "triage_clinical_bed_variants":
+        bed_path = str(args.get("bed_path") or "sample_cnefinder.bed").strip()
+        text = (
+            f"1. Call score_bed_regions(bed_path='{bed_path}').\n"
+            f"2. Highlight any blindspot regions with high phyloP or ClinVar hits.\n"
+            f"3. Include UCSC links and the Zenodo DOI citation."
+        )
+        return {"description": f"Triage clinical BED variants in {bed_path}", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+    raise ValueError(f"Unknown prompt: {name}")
+
+
+def _inspect_region_context(chrom: str, start: int, end: int, genome: str = "hg38") -> dict:
+    cfg = GENOME_CONFIG.get(genome, GENOME_CONFIG["hg38"])
+    chrom_bare = str(chrom).replace("chr", "")
+    chrom_ucsc = f"chr{chrom_bare}"
+    s, e = int(start), int(end)
+
+    seq = ""
+    try:
+        req = urllib.request.Request(
+            f"{cfg['ensembl_base']}/sequence/region/{cfg['ensembl_species']}/{chrom_bare}:{s}..{e}:1?content-type=text/plain",
+            headers={"User-Agent": "blindspot-bridge/0.2"},
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            seq = resp.read().decode("utf-8").strip().upper()
+    except Exception:
+        pass
+
+    genes_raw = get_json(
+        f"{cfg['ensembl_base']}/overlap/region/{cfg['ensembl_species']}/{chrom_bare}:{s}..{e}?feature=gene;content-type=application/json"
+    )
+    nearby_genes = sorted({g.get("external_name") or g.get("id", "?") for g in (genes_raw if isinstance(genes_raw, list) else [])})
+    avg_p, max_p, ccre = ucsc_check_safe(chrom_ucsc, s, e, genome=genome)
+    var_total, clin_count, clin_details = ensembl_variation_check(chrom_bare, s, e) if genome == "hg38" else (0, 0, [])
+
+    return {
+        "coord": f"{chrom_ucsc}:{s}..{e}",
+        "genome": genome,
+        "length": max(0, e - s + 1),
+        "nearby_genes": nearby_genes[:10],
+        "phylo_avg": round(avg_p, 2),
+        "phylo_max": round(max_p, 2),
+        "encode_ccre": ccre,
+        "var_total": var_total,
+        "clin_count": clin_count,
+        "clin_details": clin_details,
+        "shannon_entropy": round(shannon_entropy(seq), 3) if seq else None,
+        "has_palindrome": has_2bit_palindrome(seq, min_len=6) if seq else None,
+        "motifs": detect_motifs(seq) if seq else [],
+        "ucsc_url": ucsc_browser_url(genome, chrom_ucsc, s, e),
+        "next_suggested_step": f"Call extract_encode_region('{chrom_ucsc}:{s}-{e}') for detailed DNase/TF ChIP-seq clusters.",
+    }
+
+
+def _explain_blindspot_math(sequence: str) -> dict:
+    seq = "".join(ch for ch in sequence.upper() if ch in BASE_TO_2BIT)
+    if not seq:
+        return {"error": "No valid A/C/G/T bases provided."}
+    idx_to_base = {v: k for k, v in BASE_TO_2BIT.items()}
+    codes = [f"{ch}={BASE_TO_2BIT[ch]:02b}" for ch in seq[:16]]
+    registers, length, _n_mask = pack_dna_2bit(seq)
+    rc = "".join(idx_to_base[(~BASE_TO_2BIT[ch]) & 0b11] for ch in reversed(seq))
+    rc_rc = "".join(idx_to_base[(~BASE_TO_2BIT[ch]) & 0b11] for ch in reversed(rc))
+    mins = extract_canonical_minimizers(seq, k=min(18, len(seq)), w=min(4, max(1, len(seq))))
+    return {
+        "length": length,
+        "registers_64bit_count": len(registers),
+        "first_16_bases_2bit": codes,
+        "shannon_entropy": round(shannon_entropy(seq), 3),
+        "has_palindrome_ge6": has_2bit_palindrome(seq, min_len=6),
+        "canonical_minimizer_count": len(mins),
+        "revcomp_involution_holds": (rc_rc == seq),
+        "lean4_proof": "proofs/BlindspotCore.lean (decode_encode, bit_complement_symmetry, revComp_involutive)",
+    }
 
 
 def _call_tool(name: str, args: dict) -> dict:
@@ -154,6 +313,40 @@ def _call_tool(name: str, args: dict) -> dict:
                     k=int(args.get("k", 18)),
                     flank=int(args.get("flank", 10000)),
                 )
+            min_p = float(args.get("min_phylop", 0.0))
+            if min_p > 0 and isinstance(res, list):
+                res = [r for r in res if float(r.get("phylo_avg", 0)) >= min_p]
+        elif name == "inspect_region_context":
+            chrom = str(args.get("chrom", "")).strip()
+            if not chrom or "start" not in args or "end" not in args:
+                return {"isError": True, "content": [{"type": "text", "text": "Provide chrom, start, and end."}]}
+            res = _inspect_region_context(chrom, int(args["start"]), int(args["end"]), genome=str(args.get("genome", "hg38")))
+        elif name == "compare_gene_family":
+            genes = [str(g).strip().upper() for g in (args.get("genes") or []) if str(g).strip()]
+            if not genes:
+                return {"isError": True, "content": [{"type": "text", "text": "Provide a non-empty 'genes' list."}]}
+            min_p = float(args.get("min_phylop", 0.0))
+            ranking = []
+            for g in genes:
+                cp = os.path.join(CACHE_DIR, f"{g}_blindspots.json")
+                if os.path.exists(cp):
+                    with open(cp, "r", encoding="utf-8") as cf:
+                        rows = json.load(cf)
+                else:
+                    rows = run_bridge(g)
+                blind = [r for r in rows if r.get("blindspot") and float(r.get("phylo_avg", 0)) >= min_p]
+                max_p = max((float(r.get("phylo_avg", 0)) for r in blind), default=0.0)
+                ranking.append({"gene": g, "total_islands": len(rows), "blindspot_count": len(blind), "max_phylo_avg": max_p})
+            ranking.sort(key=lambda x: (-x["blindspot_count"], -x["max_phylo_avg"]))
+            res = {
+                "ranked_genes": ranking,
+                "next_suggested_step": f"Call scan_gene_blindspots('{ranking[0]['gene']}') for detailed coordinates." if ranking else "",
+            }
+        elif name == "explain_blindspot_math":
+            seq = str(args.get("sequence", "")).strip()
+            if not seq:
+                return {"isError": True, "content": [{"type": "text", "text": "Provide a DNA 'sequence' string."}]}
+            res = _explain_blindspot_math(seq)
         elif name == "score_bed_regions":
             bed_path = str(args.get("bed_path", "")).strip()
             if not bed_path:
@@ -211,13 +404,17 @@ def handle_request(req: dict) -> dict | None:
         if method == "initialize":
             result = {
                 "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {"tools": {}},
+                "capabilities": {"tools": {}, "prompts": {}},
                 "serverInfo": SERVER_INFO,
             }
         elif method == "tools/list":
             result = {"tools": TOOLS}
         elif method == "tools/call":
             result = _call_tool(params["name"], params.get("arguments") or {})
+        elif method == "prompts/list":
+            result = {"prompts": PROMPTS}
+        elif method == "prompts/get":
+            result = _get_prompt(params["name"], params.get("arguments") or {})
         elif method == "ping":
             result = {}
         else:
