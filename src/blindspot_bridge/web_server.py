@@ -45,8 +45,23 @@ class BridgeHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path == "/":
+            html_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "blindspot_explorer.html")
+            )
+            if os.path.exists(html_path):
+                with open(html_path, "rb") as hf:
+                    body = hf.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             self.path = "/blindspot_explorer.html"
             return super().do_GET()
+
+        if parsed.path == "/health":
+            return self._send_json({"status": "ok", "version": "0.2.0"})
 
         if parsed.path == "/api/genes":
             os.makedirs(CACHE_DIR, exist_ok=True)
@@ -119,8 +134,10 @@ class BridgeHandler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", 8766), BridgeHandler)
-    print("Blindspot-Explorer läuft unter http://localhost:8766")
+    host = os.environ.get("BLINDSPOT_HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", os.environ.get("BLINDSPOT_PORT", "8766")))
+    server = ThreadingHTTPServer((host, port), BridgeHandler)
+    print(f"Blindspot-Explorer läuft unter http://{host}:{port}")
     server.serve_forever()
 
 
