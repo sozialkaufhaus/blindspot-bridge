@@ -77,6 +77,29 @@ def has_2bit_palindrome(seq: str, min_len: int = 6) -> bool:
     return False
 
 
+def min_aperiodicity(seq: str, max_d: int = 6) -> float:
+    """Minimale Abweichungsrate gegenüber Verschiebungen d=1..max_d (0.0 = reines Repeat)."""
+    s = seq.upper()
+    n = len(s)
+    if n <= max_d:
+        return 1.0
+    best = 1.0
+    for d in range(1, min(max_d, n // 2) + 1):
+        mismatches = sum(1 for i in range(n - d) if s[i] != s[i + d])
+        frac = mismatches / (n - d)
+        if frac < best:
+            best = frac
+    return best
+
+
+def is_helix_phased(dist_bp: float, turn_bp: float = 10.5, tol: float = 0.15) -> bool:
+    """Prüft, ob ein Abstand innerhalb ±tol um ein ganzzahliges Vielfaches von 10,5 bp liegt."""
+    if dist_bp <= 0:
+        return False
+    phase = (dist_bp % turn_bp) / turn_bp
+    return phase <= tol or phase >= (1.0 - tol)
+
+
 def _kmer_hash(val: int, mask: int) -> int:
     """Schnelle SplitMix-artige 64-Bit-Mischung für gleichmäßig verteilte Minimizer."""
     x = (val ^ (val >> 30)) * 0xBF58476D1CE4E5B9 & 0xFFFFFFFFFFFFFFFF
@@ -174,8 +197,10 @@ def sieve_fastas(
     spaced: bool = False,
     spaced_pattern: str = DEFAULT_SPACED_PATTERN,
     sigma: float = 25.0,
+    min_aperiod: float = 0.30,
+    structure_rescue: bool = True,
 ) -> tuple[str, list[dict]]:
-    """Führt den 3-Stufen-Trichter aus (exakt oder mit 2-Bit-Spaced-Seeds + Gauß-Dichte)."""
+    """Führt den 3-Stufen-Trichter aus (exakt oder mit 2-Bit-Spaced-Seeds + Aperiodizität + Gauß-Dichte)."""
     refs = list(ref_fastas or [])
     excludes = list(exclude_fastas or [])
     if not refs and not excludes:
@@ -216,14 +241,29 @@ def sieve_fastas(
                 cur_s, cur_e = p, p + k_eff
         spans.append((cur_s, cur_e))
 
+        prev_center: float | None = None
         for s, e in spans:
             sub = seq[s:e]
-            ent = shannon_entropy(sub)
-            if ent < min_entropy:
+            aperiod = min_aperiodicity(sub)
+            if aperiod < min_aperiod:
                 continue
-            g_score = gaussian_cluster_score(hit_starts, 0.5 * (s + e), sigma=sigma)
+            ent = shannon_entropy(sub)
             pal = has_2bit_palindrome(sub, min_len=6)
             motifs = [m for m, (f, r) in DEV_MOTIFS.items() if f in sub or r in sub]
+            if ent >= min_entropy:
+                filter_reason = "entropy"
+            elif structure_rescue and ent >= 1.20 and (pal or motifs):
+                filter_reason = "structure_rescue"
+            else:
+                continue
+            center = 0.5 * (s + e)
+            helix_phased = (
+                prev_center is not None
+                and (center - prev_center) <= 500.0
+                and is_helix_phased(center - prev_center)
+            )
+            prev_center = center
+            g_score = gaussian_cluster_score(hit_starts, center, sigma=sigma)
             candidates.append(
                 {
                     "chrom": chrom,
@@ -231,9 +271,12 @@ def sieve_fastas(
                     "end": e,
                     "length": e - s,
                     "entropy": round(ent, 3),
+                    "aperiodicity": round(aperiod, 3),
                     "gaussian_score": round(g_score, 3),
                     "palindrome": pal,
                     "motifs": motifs,
+                    "helix_phased_prev": helix_phased,
+                    "filter_reason": filter_reason,
                 }
             )
 
@@ -259,6 +302,7 @@ def main() -> None:
     parser.add_argument("--k", type=int, default=18, help="k-mer-Länge (Standard: 18)")
     parser.add_argument("--w", type=int, default=8, help="Minimizer-Fenster (Standard: 8)")
     parser.add_argument("--min-entropy", type=float, default=1.65, help="Minimale Shannon-Entropie (Standard: 1.65)")
+    parser.add_argument("--min-aperiod", type=float, default=0.30, help="Minimale 2-Bit-Shift-Aperiodizität (Standard: 0.30)")
     parser.add_argument("--spaced", action="store_true", help="Unschärfe-Modus: 2-Bit-Spaced-Seeds (75%% Toleranz) + Gauß-Dichte")
     args = parser.parse_args()
     if not args.refs and not args.exclude_refs:
@@ -272,6 +316,7 @@ def main() -> None:
         min_entropy=args.min_entropy,
         exclude_fastas=args.exclude_refs,
         spaced=args.spaced,
+        min_aperiod=args.min_aperiod,
     )
 
 

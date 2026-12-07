@@ -28,14 +28,14 @@ Curated catalog of ultra-conserved non-coding DNA islands and regulatory "blinds
 | Scanned human genes (`hg38`) | **39** |
 | Genes with 450-Myr conserved non-coding islands | **16** |
 | Total conserved non-coding islands (`>= 18 bp`, 100% 4-species identity, Exons = 0) | **235** |
-| Regulatory **Blindspots** (`Ensembl Regulatory = false` & `ENCODE cCRE = 0`) | **118** |
-| Clustered Blindspot Loci (`<= 500 bp` clustering) | **61** |
+| Clean Regulatory **Blindspots** (`Ensembl = false`, `ENCODE cCRE = 0`, `aperiodicity >= 0.30`; 4 simple-repeat outliers filtered) | **114** |
+| Clustered Blindspot Loci (`<= 500 bp` clustering) | **57** |
 
 ## Files in `data/`
 
-- [`blindspot_islands.tsv`](blindspot_islands.tsv) / [`blindspot_islands.jsonl`](blindspot_islands.jsonl) — All **235** conserved non-coding islands across the 39 scanned genes, including `blindspot` flag, `hg38` coordinates, `phyloP100way` avg/max, `ensembl_reg`, `encode_ccre`, `rmsk_count`, `var_total`, `clin_count`, `motifs`, DNA sequence (`seq`), UCSC link, and VISTA Enhancer Browser verification status.
-- [`blindspot_clusters.tsv`](blindspot_clusters.tsv) / [`blindspot_clusters.json`](blindspot_clusters.json) — All **61** blindspot clusters (`<= 500 bp` gap), ranked by total conserved base pairs and weighted `phyloP100way`.
-- [`blindspot_cores.bed`](blindspot_cores.bed) — Standard `hg38` BED6 track of the **118** blindspot cores for direct upload to the UCSC Genome Browser or IGV.
+- [`blindspot_islands.tsv`](blindspot_islands.tsv) / [`blindspot_islands.jsonl`](blindspot_islands.jsonl) — All **235** conserved non-coding islands across the 39 scanned genes, including `aperiodicity` (2-bit shift mismatch rate, `d=1..6`), `blindspot` flag, `hg38` coordinates, `phyloP100way` avg/max, `ensembl_reg`, `encode_ccre`, `rmsk_count`, `var_total`, `clin_count`, `motifs`, DNA sequence (`seq`), UCSC link, and VISTA Enhancer Browser verification status.
+- [`blindspot_clusters.tsv`](blindspot_clusters.tsv) / [`blindspot_clusters.json`](blindspot_clusters.json) — All **57** clean blindspot clusters (`<= 500 bp` gap), ranked by total conserved base pairs and weighted `phyloP100way`, including `aperiodicity_min`, `inter_core_pairs`, and `10.5-bp` DNA `helix_phased_pairs`.
+- [`blindspot_cores.bed`](blindspot_cores.bed) — Standard `hg38` BED6 track of the **114** clean blindspot cores for direct upload to the UCSC Genome Browser or IGV.
 - [`scanned_genes.tsv`](scanned_genes.tsv) — Per-gene summary across all **39** scanned genes.
 
 ## Highlighted VISTA Enhancer Browser Verification

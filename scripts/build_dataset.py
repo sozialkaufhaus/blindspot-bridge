@@ -7,9 +7,12 @@ import json
 import re
 from pathlib import Path
 
+from blindspot_bridge.sieve import is_helix_phased, min_aperiodicity
+
 CACHE_DIR = Path("bridge_cache")
 OUT_DIR = Path("data")
 SKIP_PREFIXES = {"CNEFINDER_DEMO", "GBX2_SPACED_TOP", "SHH_TETRAPOD_ONLY"}
+MIN_APERIODICITY = 0.30
 
 
 def parse_coord(coord: str) -> tuple[str, int, int]:
@@ -48,6 +51,7 @@ def main() -> None:
     genes_summary: list[dict[str, object]] = []
     all_islands: list[dict[str, object]] = []
     blindspot_items: list[dict[str, object]] = []
+    filtered_repeats = 0
 
     for path in sorted(CACHE_DIR.glob("*_blindspots.json")):
         gene = path.name.replace("_blindspots.json", "")
@@ -55,18 +59,19 @@ def main() -> None:
             continue
 
         items = json.loads(path.read_text(encoding="utf-8"))
-        blindspots = [item for item in items if item.get("blindspot")]
-        genes_summary.append(
-            {
-                "gene": gene,
-                "genome": "hg38",
-                "conserved_islands": len(items),
-                "blindspots": len(blindspots),
-            }
-        )
+        gene_clean_bs = 0
 
         for item in items:
             chrom, start, end = parse_coord(item["coord"])
+            seq = str(item.get("seq", ""))
+            aperiod = round(min_aperiodicity(seq), 3)
+            raw_bs = bool(item.get("blindspot", False))
+            clean_bs = raw_bs and (aperiod >= MIN_APERIODICITY)
+            if raw_bs and not clean_bs:
+                filtered_repeats += 1
+            if clean_bs:
+                gene_clean_bs += 1
+
             vista = vista_annotation(gene, chrom, start, end)
             row = {
                 "gene": gene,
@@ -76,7 +81,8 @@ def main() -> None:
                 "end_1based": end,
                 "coord": item["coord"],
                 "length_bp": item["length"],
-                "blindspot": bool(item.get("blindspot", False)),
+                "aperiodicity": aperiod,
+                "blindspot": clean_bs,
                 "ensembl_reg": bool(item.get("ensembl_reg", False)),
                 "encode_ccre": int(item.get("encode_ccre", 0)),
                 "rmsk_count": int(item.get("rmsk_count", 0)),
@@ -85,13 +91,22 @@ def main() -> None:
                 "var_total": int(item.get("var_total", 0)),
                 "clin_count": int(item.get("clin_count", 0)),
                 "motifs": "; ".join(item.get("motifs", [])),
-                "seq": item.get("seq", ""),
+                "seq": seq,
                 "ucsc_url": item.get("ucsc_url", ""),
                 **vista,
             }
             all_islands.append(row)
-            if row["blindspot"]:
+            if clean_bs:
                 blindspot_items.append(row)
+
+        genes_summary.append(
+            {
+                "gene": gene,
+                "genome": "hg38",
+                "conserved_islands": len(items),
+                "blindspots": gene_clean_bs,
+            }
+        )
 
     by_gene: dict[str, list[dict[str, object]]] = {}
     for item in blindspot_items:
@@ -138,6 +153,15 @@ def main() -> None:
             else None
         )
         max_score = max(phylo_maxs) if phylo_maxs else None
+        aperiod_min = min(float(m["aperiodicity"]) for m in members)
+        inter_pairs = max(0, len(members) - 1)
+        helix_phased_pairs = 0
+        for a, b in zip(members, members[1:]):
+            ca = 0.5 * (int(a["start_1based"]) + int(a["end_1based"]))
+            cb = 0.5 * (int(b["start_1based"]) + int(b["end_1based"]))
+            if is_helix_phased(cb - ca):
+                helix_phased_pairs += 1
+
         motifs = sorted(
             {mt.strip() for m in members for mt in str(m["motifs"]).split("; ") if mt.strip()}
         )
@@ -157,6 +181,9 @@ def main() -> None:
                 "span_bp": int(cluster["end_1based"]) - int(cluster["start_1based"]) + 1,
                 "core_count": len(members),
                 "total_conserved_bp": total_bp,
+                "aperiodicity_min": aperiod_min,
+                "inter_core_pairs": inter_pairs,
+                "helix_phased_pairs": helix_phased_pairs,
                 "phylo_avg_weighted": weighted_avg,
                 "phylo_max": max_score,
                 "clin_count": sum(int(m["clin_count"]) for m in members),
@@ -203,7 +230,7 @@ def main() -> None:
     with (OUT_DIR / "blindspot_cores.bed").open("w", encoding="utf-8") as f:
         f.write(
             'track name="BlindspotBridge_Cores" '
-            'description="450Myr conserved non-coding blindspots (Ensembl=0, ENCODE_cCRE=0, hg38)" '
+            'description="450Myr conserved non-coding blindspots (Ensembl=0, ENCODE_cCRE=0, aperiod>=0.30, hg38)" '
             "useScore=1\n"
         )
         for item in sorted(blindspot_items, key=lambda r: (str(r["chrom"]), int(r["start_1based"]))):
@@ -215,15 +242,9 @@ def main() -> None:
 
     print(
         f"Wrote {len(genes_summary)} genes, {len(all_islands)} islands, "
-        f"{len(blindspot_items)} blindspots, {len(cluster_rows)} clusters"
+        f"{len(blindspot_items)} clean blindspots ({filtered_repeats} low-aperiodicity repeats filtered), "
+        f"{len(cluster_rows)} clusters"
     )
-    print("Top 10 clusters:")
-    for idx, c in enumerate(cluster_rows[:10], 1):
-        print(
-            f"{idx:2d}. {c['gene']:6s} {c['cluster_coord']:28s} "
-            f"cores={c['core_count']:2d} bp={c['total_conserved_bp']:3d} "
-            f"phylo={c['phylo_avg_weighted']} vista={c['vista_status']} {c['vista_element_id']}"
-        )
 
 
 if __name__ == "__main__":

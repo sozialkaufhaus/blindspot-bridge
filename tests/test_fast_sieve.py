@@ -6,7 +6,13 @@ import gzip
 from unittest import mock
 
 import blindspot_bridge.bridge as bb
-from blindspot_bridge.sieve import has_2bit_palindrome, shannon_entropy, sieve_fastas
+from blindspot_bridge.sieve import (
+    has_2bit_palindrome,
+    is_helix_phased,
+    min_aperiodicity,
+    shannon_entropy,
+    sieve_fastas,
+)
 
 
 def _rev_comp(seq: str) -> str:
@@ -120,3 +126,36 @@ def test_spaced_seed_and_gaussian_density(tmp_path):
     _b2, spaced_cands = sieve_fastas(str(t_fa), [str(r_fa)], out_bed=str(tmp_path / "spaced.bed"), w=1, spaced=True)
     assert len(spaced_cands) == 1
     assert spaced_cands[0]["gaussian_score"] > 0.9
+
+
+def test_aperiodicity_structure_rescue_and_helix_phasing(tmp_path):
+    """ACGT repeat (H=2.0) is rejected by aperiodicity; AT-rich DACH1 core (H<1.65) is rescued."""
+    assert min_aperiodicity("ACGTACGTACGTACGTACGTACGT") == 0.0
+    assert min_aperiodicity("CATTAGATTAATAAAATAA") >= 0.30
+    assert is_helix_phased(21.0)
+    assert is_helix_phased(84.0)
+    assert is_helix_phased(105.5)
+    assert not is_helix_phased(5.0)
+    assert not is_helix_phased(15.5)
+
+    acgt_repeat = "ACGTACGTACGTACGTACGTACGT"
+    at_rich_core = "CATTAGATTAATAAAATAA"
+
+    t_fa = tmp_path / "t.fa"
+    r_fa = tmp_path / "r.fa"
+    t_fa.write_text(f">chr13\nGGGGGGGGGGGG{acgt_repeat}CCCCCCCCCCCC{at_rich_core}GGGGGGGGGGGG\n", encoding="utf-8")
+    r_fa.write_text(f">chr1\nTTTTTTTTTTTT{acgt_repeat}AAAAAAAAAAAA{at_rich_core}TTTTTTTTTTTT\n", encoding="utf-8")
+
+    _b, cands = sieve_fastas(
+        str(t_fa),
+        [str(r_fa)],
+        out_bed=str(tmp_path / "aperiod.bed"),
+        k=14,
+        w=1,
+        min_entropy=1.65,
+        min_aperiod=0.30,
+    )
+    assert len(cands) == 1
+    assert cands[0]["filter_reason"] == "structure_rescue"
+    assert cands[0]["aperiodicity"] >= 0.30
+    assert cands[0]["entropy"] < 1.65
