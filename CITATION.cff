@@ -3,6 +3,7 @@ message: "If you use blindspot-bridge in your research, please cite it using thi
 title: "blindspot-bridge: Lightweight 2-Bit Comparative Genomics & Regulatory Annotation Bridge"
 version: 0.2.0
 date-released: 2026-12-07
+doi: "10.5281/zenodo.24942190"
 license: MIT
 repository-code: "https://github.com/sozialkaufhaus/blindspot-bridge"
 authors:
