@@ -44,11 +44,13 @@ Issues = "https://github.com/sozialkaufhaus/blindspot-bridge/issues"
 [project.scripts]
 blindspot-bridge = "blindspot_bridge:main"
 blindspot-mcp = "blindspot_mcp:main"
+fast-genome-sieve = "fast_genome_sieve:main"
 
 [tool.setuptools]
 py-modules = [
     "blindspot_bridge",
     "blindspot_mcp",
+    "fast_genome_sieve",
     "bridge_server",
     "batch_discovery",
     "deep_600m_meis2",

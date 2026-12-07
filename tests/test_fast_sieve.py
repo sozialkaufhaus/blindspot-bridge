@@ -1,0 +1,72 @@
+"""Tests for the 3-stage fast_genome_sieve pipeline and --sieve-fastas bridge integration."""
+
+from __future__ import annotations
+
+import gzip
+from unittest import mock
+
+import blindspot_bridge as bb
+from fast_genome_sieve import has_2bit_palindrome, shannon_entropy, sieve_fastas
+
+
+def _rev_comp(seq: str) -> str:
+    comp = {"A": "T", "T": "A", "C": "G", "G": "C"}
+    return "".join(comp[ch] for ch in reversed(seq))
+
+
+def test_entropy_and_palindrome():
+    assert shannon_entropy("AAAAAAAAAAAAAAAAAAAA") == 0.0
+    assert shannon_entropy("ATATATATATATATATATAT") == 1.0
+    assert shannon_entropy("TGACAGATTAATGCCATTAA") >= 1.65
+    assert has_2bit_palindrome("GGATTAATGG", min_len=6)
+    assert not has_2bit_palindrome("AAACCCAAACCC", min_len=6)
+
+
+def test_multi_species_gzip_sieve_and_entropy_filter(tmp_path):
+    """Conserved complex anchor across target + 2 refs (one reverse-complemented) survives; repeat is filtered."""
+    complex_core = "TGACAGATTAATGCCATTAAGGCCTTAGA"
+    repeat_core = "ATATATATATATATATATATATATATATAT"
+
+    target = tmp_path / "human.fa"
+    ref1 = tmp_path / "mouse.fa.gz"
+    ref2 = tmp_path / "chicken.fa.gz"
+
+    target.write_text(
+        f">chr15\nGGGGGGGGGG{complex_core}TTTTTTTTTT{repeat_core}CCCCCCCCCC\n",
+        encoding="utf-8",
+    )
+    with gzip.open(ref1, "wt", encoding="utf-8") as f:
+        f.write(f">chr2\nACGTACGTAC{complex_core}ACGTACGTAC{repeat_core}\n")
+    with gzip.open(ref2, "wt", encoding="utf-8") as f:
+        # Reverse-complemented in chicken!
+        f.write(f">chr1\nTTTTT{_rev_comp(complex_core)}GGGG{_rev_comp(repeat_core)}\n")
+
+    out_bed = tmp_path / "out.bed"
+    bed_path, candidates = sieve_fastas(
+        str(target),
+        [str(ref1), str(ref2)],
+        out_bed=str(out_bed),
+        k=14,
+        w=4,
+        min_entropy=1.65,
+    )
+    assert bed_path == str(out_bed)
+    assert len(candidates) == 1
+    assert candidates[0]["chrom"] == "chr15"
+    assert candidates[0]["entropy"] >= 1.65
+    assert "DLX/HOX (ATTAAT/TAATTA)" in candidates[0]["motifs"]
+    assert "SIEVE_1_H" in out_bed.read_text(encoding="utf-8")
+
+
+def test_bridge_sieve_and_score_integration(tmp_path, monkeypatch):
+    monkeypatch.setattr(bb, "CACHE_DIR", str(tmp_path))
+    core = "TGACAGATTAATGCCATTAAGGCCTTAGA"
+    t_fa = tmp_path / "t.fa"
+    r_fa = tmp_path / "r.fa"
+    t_fa.write_text(f">chr15\n{core}\n", encoding="utf-8")
+    r_fa.write_text(f">chr1\n{core}\n", encoding="utf-8")
+
+    with mock.patch.object(bb, "score_bed_file", return_value=[{"blindspot": True}]) as m:
+        res = bb.sieve_and_score(str(t_fa), [str(r_fa)], label="TEST_SIEVE", genome="hg38", k=14)
+    assert res == [{"blindspot": True}]
+    m.assert_called_once()

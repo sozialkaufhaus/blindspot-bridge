@@ -547,6 +547,19 @@ def extract_encode_region(region_str: str, genome: str = "hg38") -> dict:
     return payload
 
 
+def sieve_and_score(target_fasta: str, ref_fastas: list[str], label: str | None = None, genome: str = "hg38", k: int = 18) -> list[dict]:
+    """Startet den 3-Stufen-Trichter (fast_genome_sieve) und bewertet die Kandidaten direkt."""
+    from fast_genome_sieve import sieve_fastas
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    bed_out = os.path.join(CACHE_DIR, f"{(label or 'SIEVE').upper()}_sieve.bed")
+    out_bed, candidates = sieve_fastas(target_fasta, ref_fastas, out_bed=bed_out, k=k)
+    if not candidates:
+        print("Keine komplexen Multi-Spezies-Kandidaten im Trichter gefunden.")
+        return []
+    return score_bed_file(out_bed, label=label or "SIEVE", genome=genome)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Blindspot-Bridge für 450-Mio.-Jahre-DNA-Schalter & ENCODE-Region-Extract")
     parser.add_argument("gene", nargs="?", default="MEIS2", help="Menschliches Gen-Symbol (z.B. MEIS2, FOXP1, DACH1)")
@@ -556,8 +569,14 @@ def main() -> None:
     parser.add_argument("--label", type=str, default=None, help="Optionales Label für den BED-Import im Explorer")
     parser.add_argument("--region", type=str, default=None, help="Optional: Region für ENCODE cCRE/DNase/ChIP-seq-Extract (z.B. chr8:79254007-79386806)")
     parser.add_argument("--genome", choices=list(GENOME_CONFIG.keys()), default="hg38", help="Referenzgenom für --bed/--region (Standard: hg38)")
+    parser.add_argument("--sieve-fastas", type=str, default=None, help="Optional: Ziel-FASTA (.fa/.fa.gz) für den 3-Stufen-Minimizer-Trichter")
+    parser.add_argument("--refs", nargs="+", default=None, help="Vergleichs-FASTAs für --sieve-fastas (z.B. huhn.fa.gz zebrafisch.fa.gz)")
     args = parser.parse_args()
-    if args.region:
+    if args.sieve_fastas:
+        if not args.refs:
+            parser.error("--sieve-fastas benötigt --refs <ref1.fa.gz> ...")
+        sieve_and_score(args.sieve_fastas, args.refs, label=args.label, genome=args.genome, k=args.k)
+    elif args.region:
         extract_encode_region(args.region, genome=args.genome)
     elif args.bed:
         score_bed_file(args.bed, label=args.label, genome=args.genome)
