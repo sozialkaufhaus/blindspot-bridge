@@ -239,7 +239,40 @@ def ucsc_rmsk_check(chrom: str, s: int, e: int, genome: str = "hg38") -> list[st
 
 
 def lookup_gene(species: str, symbol: str) -> dict:
-    return get_json(f"https://rest.ensembl.org/lookup/symbol/{species}/{symbol}?content-type=application/json")
+    """Resolve an Ensembl gene record by symbol, falling back to /xrefs/symbol for legacy synonyms."""
+    try:
+        return get_json(
+            f"https://rest.ensembl.org/lookup/symbol/{species}/{symbol}?content-type=application/json"
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (400, 404):
+            raise
+    except ValueError:
+        pass
+
+    xrefs = get_json(
+        f"https://rest.ensembl.org/xrefs/symbol/{species}/{symbol}?content-type=application/json"
+    )
+    gene_hits = [
+        item for item in (xrefs if isinstance(xrefs, list) else [])
+        if item.get("type") == "gene" or str(item.get("id", "")).startswith("ENSG")
+    ]
+    if not gene_hits:
+        raise ValueError(
+            f"Gen-Symbol '{symbol}' konnte in Ensembl ({species}) weder direkt noch über Synonyme aufgelöst werden."
+        )
+
+    ens_id = str(gene_hits[0]["id"])
+    resolved = get_json(
+        f"https://rest.ensembl.org/lookup/id/{ens_id}?expand=1;content-type=application/json"
+    )
+    if not isinstance(resolved, dict) or "id" not in resolved:
+        raise ValueError(
+            f"Ensembl-ID '{ens_id}' (Synonym '{symbol}') konnte über /lookup/id nicht aufgelöst werden."
+        )
+    resolved = dict(resolved)
+    resolved["resolved_from_synonym"] = symbol
+    return resolved
 
 
 def lookup_id(ensembl_id: str) -> dict:
@@ -255,8 +288,14 @@ def resolve_orthologs(human_symbol: str) -> dict[str, dict]:
             return json.load(f)
 
     human_info = lookup_gene("homo_sapiens", human_symbol)
+    resolved_symbol = str(human_info.get("display_name") or human_symbol)
+    if "resolved_from_synonym" in human_info:
+        print(
+            f"Hinweis: Synonym '{human_info['resolved_from_synonym']}' -> "
+            f"offizielles Symbol '{resolved_symbol}' ({human_info['id']})"
+        )
     hom_url = (
-        f"https://rest.ensembl.org/homology/symbol/human/{human_symbol}"
+        f"https://rest.ensembl.org/homology/symbol/human/{resolved_symbol}"
         "?target_species=mus_musculus;target_species=gallus_gallus;target_species=danio_rerio"
         ";type=orthologues;content-type=application/json"
     )
@@ -265,12 +304,15 @@ def resolve_orthologs(human_symbol: str) -> dict[str, dict]:
     targets: dict[str, dict] = {
         "homo_sapiens": {
             "id": human_info["id"],
+            "display_name": resolved_symbol,
             "chrom": str(human_info["seq_region_name"]),
             "start": int(human_info["start"]),
             "end": int(human_info["end"]),
             "strand": int(human_info["strand"]),
         }
     }
+    if "resolved_from_synonym" in human_info:
+        targets["homo_sapiens"]["resolved_from_synonym"] = human_info["resolved_from_synonym"]
 
     homologies = hom_data.get("data", [{}])[0].get("homologies", [])
     for h in homologies:
@@ -397,6 +439,14 @@ def run_bridge(
                 "seq": seq,
                 "blindspot": is_blind,
                 "ucsc_url": ucsc_browser_url("hg38", f"chr{h_info['chrom']}", abs_s, abs_e),
+                **(
+                    {
+                        "resolved_from_synonym": h_info["resolved_from_synonym"],
+                        "display_name": h_info.get("display_name", gene),
+                    }
+                    if "resolved_from_synonym" in h_info
+                    else {}
+                ),
             }
         )
 

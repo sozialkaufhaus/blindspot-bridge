@@ -189,3 +189,45 @@ def test_mcp_server_tools_and_list_cached(tmp_path, monkeypatch):
         {"jsonrpc": "2.0", "id": 6, "method": "prompts/get", "params": {"name": "discover_unannotated_enhancers", "arguments": {"gene": "MEIS2"}}}
     )
     assert "MEIS2" in p_get["result"]["messages"][0]["content"]["text"]
+
+
+def test_ensembl_synonym_fallback_mtss1l_to_mtss2(monkeypatch):
+    """Verify MTSS1L -> MTSS2 fallback via /xrefs/symbol + /lookup/id and clean error on unknown symbols."""
+    import urllib.error
+    from email.message import Message
+    import pytest
+
+    calls = []
+
+    def fake_get_json(url: str):
+        calls.append(url)
+        if "/lookup/symbol/homo_sapiens/MTSS1L" in url:
+            raise urllib.error.HTTPError(url, 400, "Bad Request", Message(), None)
+        if "/xrefs/symbol/homo_sapiens/MTSS1L" in url:
+            return [{"type": "gene", "id": "ENSG00000132613"}]
+        if "/lookup/id/ENSG00000132613" in url:
+            return {
+                "id": "ENSG00000132613",
+                "display_name": "MTSS2",
+                "seq_region_name": "16",
+                "start": 70658483,
+                "end": 70775592,
+                "strand": -1,
+            }
+        if "/lookup/symbol/homo_sapiens/NO_SUCH_GENE" in url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
+        if "/xrefs/symbol/homo_sapiens/NO_SUCH_GENE" in url:
+            return []
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(bb, "get_json", fake_get_json)
+
+    resolved = bb.lookup_gene("homo_sapiens", "MTSS1L")
+    assert resolved["id"] == "ENSG00000132613"
+    assert resolved["display_name"] == "MTSS2"
+    assert resolved["resolved_from_synonym"] == "MTSS1L"
+    assert any("/xrefs/symbol/homo_sapiens/MTSS1L" in u for u in calls)
+    assert any("/lookup/id/ENSG00000132613?expand=1" in u for u in calls)
+
+    with pytest.raises(ValueError, match="NO_SUCH_GENE"):
+        bb.lookup_gene("homo_sapiens", "NO_SUCH_GENE")
