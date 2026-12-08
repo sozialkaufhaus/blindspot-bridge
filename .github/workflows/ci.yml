@@ -33,5 +33,7 @@ jobs:
         run: |
           curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:stable
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
-      - name: Verify BlindspotCore.lean proofs
-        run: lean proofs/BlindspotCore.lean
+      - name: Verify BlindspotCore.lean and RnaParity.lean proofs
+        run: |
+          lean proofs/BlindspotCore.lean
+          lean proofs/RnaParity.lean
