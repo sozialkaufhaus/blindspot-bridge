@@ -8,6 +8,8 @@ build/
 dist/
 *.egg-info/
 .pytest_cache/
+.licenses/
+PERSOENLICHE_MATHE_NOTIZEN.md
 human_mt_grch38.txt
 chimp_mt.txt
 fibonacci_4state_torus.obj
