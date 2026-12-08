@@ -3,15 +3,28 @@
 from __future__ import annotations
 
 from blindspot_bridge.rna import (
+    LAYER_DNA,
+    LAYER_RNA,
     RNA_BASE_TO_2BIT,
     analyze_conserved_ncrna,
     decode_rna_2bit,
     encode_rna_2bit,
+    fib4_inverse_step,
+    fib4_step,
+    fib4_trajectory,
+    fib4_xor_modulate,
     find_rna_hairpins,
+    layer_base_symbol,
+    pack_layer_state,
+    project_to_dna_layer,
+    project_to_rna_layer,
     reverse_transcribe_to_dna,
     rna_can_pair,
     rna_wc_complement,
     transcribe_to_rna,
+    unpack_layer_state,
+    xor_complement_2bit,
+    xor_toggle_layer,
 )
 from blindspot_bridge.sieve import BASE_TO_2BIT
 
@@ -49,3 +62,36 @@ def test_rna_wobble_pairing_and_hairpin_folding():
     assert report["hairpin_count"] >= 1
     assert report["layer_parity_dna"] == reverse_transcribe_to_dna(hairpin_seq)
     assert report["aperiodicity"] >= 0.30
+
+
+def test_explicit_parity_bit_xor_projections_and_fib4():
+    # e=0 (DNA T) <-> e=1 (RNA U) via XOR 0b100 while preserving base 0b11
+    dna_t = pack_layer_state(0b11, LAYER_DNA)
+    rna_u = xor_toggle_layer(dna_t)
+    assert unpack_layer_state(dna_t) == (0b11, 0)
+    assert unpack_layer_state(rna_u) == (0b11, 1)
+    assert layer_base_symbol(dna_t) == "T"
+    assert layer_base_symbol(rna_u) == "U"
+    assert xor_toggle_layer(rna_u) == dna_t
+
+    # Projections are idempotent and preserve 2-bit base
+    assert project_to_dna_layer(rna_u) == dna_t
+    assert project_to_rna_layer(dna_t) == rna_u
+    assert project_to_dna_layer(dna_t) == dna_t
+
+    # 2-bit XOR Watson-Crick complement involution (0b00 <-> 0b11, 0b01 <-> 0b10)
+    for b in range(4):
+        assert xor_complement_2bit(xor_complement_2bit(b)) == b
+
+    # 4-state Fibonacci engine: exact invertibility and Pisano period pi(4) = 6
+    s = (0, 1)
+    for _ in range(6):
+        nxt = fib4_step(s)
+        assert fib4_inverse_step(nxt) == s
+        s = nxt
+    assert s == (0, 1)
+    assert fib4_trajectory(7, seed=(0, 1)) == [0, 1, 1, 2, 3, 1, 0]
+
+    modulated = fib4_xor_modulate("AUGU", parity_bit=LAYER_RNA)
+    assert len(modulated) == 4
+    assert all(unpack_layer_state(w)[1] == LAYER_RNA for w in modulated)

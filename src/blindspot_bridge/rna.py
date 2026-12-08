@@ -130,3 +130,84 @@ def analyze_conserved_ncrna(seq: str, min_stem: int = 5) -> dict[str, object]:
         "hairpin_count": len(hairpins),
         "best_hairpin": best_hp.__dict__ if best_hp else None,
     }
+
+
+# ---------------------------------------------------------------------------
+# Ebenen-Paritäts-Bit e ∈ {0, 1}, Bit-XOR-Projektionen & 4-Zustands-Fibonacci
+# ---------------------------------------------------------------------------
+
+LAYER_DNA: int = 0
+LAYER_RNA: int = 1
+
+
+def pack_layer_state(base_2bit: int, parity_bit: int) -> int:
+    """Pack 2-bit base (0..3) and layer parity bit e in {0, 1} into a 3-bit word (e << 2 | b)."""
+    return ((parity_bit & 0b1) << 2) | (base_2bit & 0b11)
+
+
+def unpack_layer_state(state_3bit: int) -> tuple[int, int]:
+    """Unpack 3-bit layer word into (base_2bit, parity_bit e)."""
+    return (state_3bit & 0b11), ((state_3bit >> 2) & 0b1)
+
+
+def xor_toggle_layer(state_3bit: int) -> int:
+    """Toggle layer parity bit e via XOR 0b100 (DNA e=0 <-> RNA e=1), preserving base bits."""
+    return state_3bit ^ 0b100
+
+
+def xor_complement_2bit(base_2bit: int) -> int:
+    """Watson-Crick complement via 2-bit XOR 0b11 (A<->T/U, C<->G)."""
+    return (base_2bit & 0b11) ^ 0b11
+
+
+def project_to_dna_layer(state_3bit: int) -> int:
+    """Project a 3-bit layer state onto the stable DNA archive layer (e = 0)."""
+    return state_3bit & 0b011
+
+
+def project_to_rna_layer(state_3bit: int) -> int:
+    """Project a 3-bit layer state onto the folded RNA working layer (e = 1)."""
+    return (state_3bit & 0b011) | 0b100
+
+
+def layer_base_symbol(state_3bit: int) -> str:
+    """Decode a 3-bit layer state to 'A/C/G/T' (e=0) or 'A/C/G/U' (e=1)."""
+    base_2bit, e = unpack_layer_state(state_3bit)
+    if e == LAYER_DNA:
+        return ("A", "C", "G", "T")[base_2bit]
+    return ("A", "C", "G", "U")[base_2bit]
+
+
+def fib4_step(state: tuple[int, int]) -> tuple[int, int]:
+    """Single 4-state Fibonacci transition on Fin 4 x Fin 4: (a, b) -> (b, (a + b) mod 4)."""
+    a, b = state
+    return (b & 0b11, (a + b) & 0b11)
+
+
+def fib4_inverse_step(state: tuple[int, int]) -> tuple[int, int]:
+    """Exact inverse of fib4_step on Fin 4 x Fin 4: (b, c) -> ((c - b) mod 4, b)."""
+    b, c = state
+    return ((c - b) & 0b11, b & 0b11)
+
+
+def fib4_trajectory(steps: int, seed: tuple[int, int] = (0, 1)) -> list[int]:
+    """Generate a sequence of `steps` 2-bit states from the 4-state Fibonacci engine (Pisano period 6)."""
+    if steps <= 0:
+        return []
+    cur = (seed[0] & 0b11, seed[1] & 0b11)
+    out = [cur[0]]
+    for _ in range(steps - 1):
+        cur = fib4_step(cur)
+        out.append(cur[0])
+    return out
+
+
+def fib4_xor_modulate(seq: str, parity_bit: int = LAYER_RNA, seed: tuple[int, int] = (0, 1)) -> list[int]:
+    """Modulate a sequence's 2-bit bases with the 4-state Fibonacci trajectory via XOR and tag layer e."""
+    rna = transcribe_to_rna(seq)
+    traj = fib4_trajectory(len(rna), seed=seed)
+    return [
+        pack_layer_state(RNA_BASE_TO_2BIT[ch] ^ f_state, parity_bit)
+        for ch, f_state in zip(rna, traj)
+        if ch in RNA_BASE_TO_2BIT
+    ]

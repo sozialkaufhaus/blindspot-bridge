@@ -102,4 +102,80 @@ def canPairRna (a b : RnaBase) : Bool :=
 theorem wobble_symmetric (a b : RnaBase) : canPairRna a b = canPairRna b a := by
   cases a <;> cases b <;> rfl
 
+/-- 5. Explicit Layer Parity Bit e ∈ Fin 2 (0 = DNA archive, 1 = RNA working layer) & Bit-XOR Projections. -/
+structure LayerState where
+  base : Fin 4
+  parity : Fin 2
+  deriving DecidableEq, Repr
+
+def toggleParity (e : Fin 2) : Fin 2 :=
+  ⟨1 - e.val, by omega⟩
+
+def xorToggleLayer (s : LayerState) : LayerState :=
+  { base := s.base, parity := toggleParity s.parity }
+
+def projectDna (s : LayerState) : LayerState :=
+  { base := s.base, parity := 0 }
+
+def projectRna (s : LayerState) : LayerState :=
+  { base := s.base, parity := 1 }
+
+def xorComplement2 (x : Fin 4) : Fin 4 :=
+  ⟨3 - x.val, by omega⟩
+
+theorem toggleParity_involutive (e : Fin 2) : toggleParity (toggleParity e) = e := by
+  rcases e with ⟨v, hv⟩
+  match v with
+  | 0 => rfl
+  | 1 => rfl
+  | n + 2 => omega
+
+theorem xorToggleLayer_involutive (s : LayerState) :
+    xorToggleLayer (xorToggleLayer s) = s := by
+  rcases s with ⟨b, e⟩
+  simp only [xorToggleLayer]
+  congr 1
+  exact toggleParity_involutive e
+
+theorem xorToggleLayer_preserves_base (s : LayerState) :
+    (xorToggleLayer s).base = s.base := rfl
+
+theorem projectDna_idempotent (s : LayerState) :
+    projectDna (projectDna s) = projectDna s := rfl
+
+theorem projectRna_idempotent (s : LayerState) :
+    projectRna (projectRna s) = projectRna s := rfl
+
+theorem xorComplement2_involutive (x : Fin 4) :
+    xorComplement2 (xorComplement2 x) = x := by
+  rcases x with ⟨v, hv⟩
+  match v with
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | n + 4 => omega
+
+/-- 6. 4-State Fibonacci Transition Engine on Fin 4 × Fin 4 (invertible, Pisano period π(4) = 6). -/
+structure Fib4State where
+  a : Fin 4
+  b : Fin 4
+  deriving DecidableEq, Repr
+
+def fib4Step (s : Fib4State) : Fib4State :=
+  { a := s.b, b := ⟨(s.a.val + s.b.val) % 4, Nat.mod_lt _ (by omega)⟩ }
+
+def fib4Prev (s : Fib4State) : Fib4State :=
+  { a := ⟨(s.b.val + 4 - s.a.val) % 4, Nat.mod_lt _ (by omega)⟩, b := s.a }
+
+theorem fib4Step_invertible (s : Fib4State) : fib4Prev (fib4Step s) = s := by
+  rcases s with ⟨⟨a, ha⟩, ⟨b, hb⟩⟩
+  simp only [fib4Step, fib4Prev]
+  have h1 : ((a + b) % 4 + 4 - b) % 4 = a := by omega
+  simp [h1]
+
+theorem fib4_pisano_period_6 :
+    fib4Step (fib4Step (fib4Step (fib4Step (fib4Step (fib4Step ⟨0, 1⟩))))) = ⟨0, 1⟩ := by
+  rfl
+
 end RnaParity

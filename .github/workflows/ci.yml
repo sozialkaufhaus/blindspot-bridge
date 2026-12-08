@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feat/rna-support ]
   pull_request:
     branches: [ main ]
 
